@@ -1,0 +1,322 @@
+/*
+ * Direção visual do Sonata (doc de arquitetura): fundo cinza contínuo, sem bordas
+ * nem faixas de cor; superfícies brancas separadas por sombra; barras translúcidas
+ * flutuando; rolagem sem barra visível.
+ */
+:root {
+  --bg: #ececee;
+  --surface: #ffffff;
+  --ink: #111114;
+  --ink-2: rgba(20, 20, 30, 0.55);
+  --ink-3: rgba(20, 20, 30, 0.35);
+  --fill: rgba(20, 20, 30, 0.06);
+  --shadow: 0 8px 28px rgba(20, 20, 30, 0.1), 0 1px 3px rgba(20, 20, 30, 0.06);
+  --good: #1f9a58;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, Roboto, sans-serif;
+  color: var(--ink);
+  -webkit-tap-highlight-color: transparent;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  overflow: hidden;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+body {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* Barra superior translúcida, sem faixa sólida */
+.bar {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+  gap: 8px;
+  padding: calc(var(--safe-top) + 10px) 16px 10px;
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+
+.bar h1 {
+  margin: 0;
+  text-align: center;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.round {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  display: grid;
+  place-items: center;
+}
+
+.round.small {
+  width: 36px;
+  height: 36px;
+  font-size: 18px;
+}
+
+main {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: calc(var(--safe-top) + 72px) 16px calc(var(--safe-bottom) + 110px);
+  min-height: 0;
+}
+
+#dial {
+  width: min(92vw, 62vh, 520px);
+  aspect-ratio: 1;
+  display: block;
+}
+
+.quick {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--ink-2);
+  min-height: 1.2em;
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  position: fixed;
+  inset: auto 0 0 0;
+  display: flex;
+  justify-content: center;
+  padding: 16px 16px calc(var(--safe-bottom) + 20px);
+}
+
+.pill {
+  min-height: 48px;
+  padding: 0 28px;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  font-weight: 600;
+  font-size: 16px;
+}
+
+.pill.primary {
+  background: var(--ink);
+  color: #fff;
+}
+
+.pill.ghost {
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink-2);
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--safe-bottom) + 92px);
+  transform: translateX(-50%);
+  max-width: min(92vw, 440px);
+  margin: 0;
+  padding: 12px 18px;
+  border-radius: 16px;
+  background: rgba(17, 17, 20, 0.88);
+  color: #fff;
+  font-size: 14px;
+  text-align: center;
+}
+
+/* Sheet: sobe do rodapé, sem borda, conteúdo rola sem barra */
+.sheet {
+  border: 0;
+  padding: 0;
+  margin: auto auto 0;
+  width: 100%;
+  max-width: 560px;
+  max-height: 88vh;
+  border-radius: 28px 28px 0 0;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 -10px 40px rgba(20, 20, 30, 0.16);
+}
+
+.sheet::backdrop {
+  background: rgba(20, 20, 30, 0.18);
+}
+
+.sheet[open] {
+  animation: up 0.22s ease-out;
+}
+
+@keyframes up {
+  from {
+    transform: translateY(40px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet[open] {
+    animation: none;
+  }
+}
+
+/* Telas largas: o sheet vira um painel centralizado */
+@media (min-width: 1024px) and (hover: hover) {
+  .sheet {
+    margin: auto;
+    border-radius: 28px;
+  }
+}
+
+.sheet-body {
+  display: grid;
+  gap: 14px;
+  padding: 10px 20px calc(var(--safe-bottom) + 20px);
+  max-height: 88vh;
+  overflow-y: auto;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+}
+
+.sheet-body::-webkit-scrollbar {
+  display: none;
+}
+
+.grabber {
+  width: 40px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--fill);
+  margin: 0 auto 4px;
+}
+
+.sheet h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.hint {
+  margin: -6px 0 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 15px;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.stepper output {
+  min-width: 64px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.seg {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--fill);
+}
+
+.seg button {
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.seg button[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 4px rgba(20, 20, 30, 0.12);
+}
+
+.lat {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  column-gap: 16px;
+  row-gap: 10px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lat .h {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.lat .num {
+  text-align: right;
+}
+
+.lat .sub {
+  color: var(--ink-2);
+  padding-left: 12px;
+}
+
+.lat .total {
+  font-weight: 700;
+  font-size: 16px;
+  padding-top: 6px;
+}
+
+.info {
+  font-size: 12px;
+  color: var(--ink-2);
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+
+.buttons {
+  display: flex;
+  gap: 10px;
+}
+
+.buttons .pill {
+  flex: 1;
+  padding: 0 12px;
+}

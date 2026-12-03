@@ -1,0 +1,4 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Mesclada no manifesto do app. O app também declara, para ficar explícito. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+</manifest>

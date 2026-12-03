@@ -1,0 +1,159 @@
+"""
+Teste de fumaça da tela web no Chrome sem janela, com um microfone falso.
+
+Gera um Lá 3 desafinado (+8 cents), serve o build (dist/) com o Vite, abre o
+afinador, toca em Iniciar e confere a nota detectada. Salva capturas de tela e
+escreve um resumo para o GitHub Actions.
+
+Uso: python3 ci/web_smoke.py <pasta de saída>
+Variáveis: CHROME_PATH (padrão /usr/bin/google-chrome), PORT (padrão 4173).
+"""
+
+import json
+import math
+import os
+import socket
+import struct
+import subprocess
+import sys
+import time
+import wave
+
+from playwright.sync_api import sync_playwright
+
+OUT = sys.argv[1] if len(sys.argv) > 1 else "web-smoke"
+CHROME = os.environ.get("CHROME_PATH", "/usr/bin/google-chrome")
+PORT = int(os.environ.get("PORT", "4173"))
+EXPECT_NOTE = "A3"
+EXPECT_CENTS = 8.0
+FREQ = 220.0 * 2 ** (EXPECT_CENTS / 1200)
+
+os.makedirs(OUT, exist_ok=True)
+
+
+def make_wav(path: str, freq: float, seconds: float = 10.0, sr: int = 48000) -> None:
+    """Som com harmônicos, parecido com uma corda, em 16 bits mono."""
+    frames = bytearray()
+    for i in range(int(seconds * sr)):
+        t = i / sr
+        v = sum(math.sin(2 * math.pi * freq * k * t) / k for k in (1, 2, 3, 4))
+        frames += struct.pack("<h", int(max(-1.0, min(1.0, v * 0.35)) * 32767))
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(sr)
+        w.writeframes(bytes(frames))
+
+
+def wait_port(port: int, timeout: float = 30.0) -> None:
+    end = time.time() + timeout
+    while time.time() < end:
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=1):
+                return
+        except OSError:
+            time.sleep(0.3)
+    raise RuntimeError(f"o servidor não abriu a porta {port}")
+
+
+def summary(md: str) -> None:
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if path:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(md + "\n")
+    print(md)
+
+
+wav = os.path.abspath(os.path.join(OUT, "mic-a3.wav"))
+make_wav(wav, FREQ)
+
+server = subprocess.Popen(
+    ["npx", "vite", "preview", "--port", str(PORT), "--strictPort", "--host", "127.0.0.1"],
+    stdout=subprocess.DEVNULL,
+    stderr=subprocess.STDOUT,
+)
+ok = False
+result = None
+try:
+    wait_port(PORT)
+    with sync_playwright() as p:
+        browser = p.chromium.launch(
+            executable_path=CHROME,
+            args=[
+                "--use-fake-ui-for-media-stream",
+                "--use-fake-device-for-media-stream",
+                f"--use-file-for-fake-audio-capture={wav}",
+                "--autoplay-policy=no-user-gesture-required",
+            ],
+        )
+        page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=2)
+        logs: list[str] = []
+        page.on("console", lambda m: logs.append(m.text))
+        page.on("pageerror", lambda e: logs.append(f"ERRO {e}"))
+        page.goto(f"http://127.0.0.1:{PORT}/")
+        page.screenshot(path=f"{OUT}/1-inicio.png")
+
+        page.click("#btn-start")
+        # Espera os eventos começarem (o plano B do worklet pode levar uns 3 s).
+        deadline = time.time() + 30
+        while time.time() < deadline:
+            q = page.inner_text("#quick")
+            if "ev/s" in q and not q.startswith("0 "):
+                break
+            page.wait_for_timeout(500)
+        page.wait_for_timeout(5000)
+        page.screenshot(path=f"{OUT}/2-afinando.png")
+
+        page.click("#btn-latency")
+        page.wait_for_timeout(600)
+        page.screenshot(path=f"{OUT}/3-latencia.png")
+        result = page.evaluate(
+            """() => new Promise((resolve) => {
+                const orig = console.log;
+                console.log = (...a) => { if (a[0] === '[sonata-latencia]') { console.log = orig; resolve(a[1]); } orig(...a); };
+                document.querySelector('#btn-copy').click();
+            })"""
+        )
+        page.click("#sheet-latency [data-close]")
+        page.click("#btn-settings")
+        page.wait_for_timeout(500)
+        page.screenshot(path=f"{OUT}/4-ajustes.png")
+        page.keyboard.press("Escape")
+        page.set_viewport_size({"width": 1280, "height": 800})
+        page.wait_for_timeout(500)
+        page.screenshot(path=f"{OUT}/5-desktop.png")
+        browser.close()
+
+    with open(f"{OUT}/resultado.json", "w", encoding="utf-8") as f:
+        f.write(result or "{}")
+    with open(f"{OUT}/console.log", "w", encoding="utf-8") as f:
+        f.write("\n".join(logs))
+
+    data = json.loads(result or "{}")
+    lp = data.get("lastPitch") or {}
+    note, cents = lp.get("note"), lp.get("cents")
+    ok = note == EXPECT_NOTE and cents is not None and abs(cents - EXPECT_CENTS) <= 2
+
+    def ms(key: str) -> str:
+        v = (data.get(key) or {}).get("p50")
+        return "–" if v is None else f"{v:.1f}"
+
+    info = data.get("info") or {}
+    summary("## Afinador na web (Chrome sem janela, microfone falso)")
+    summary(f"- Som tocado: **{EXPECT_NOTE} {EXPECT_CENTS:+.0f} cents** ({FREQ:.1f} Hz)")
+    summary(f"- Detectado: **{note or 'nada'} {'' if cents is None else f'{cents:+.1f} cents'}** {'✅' if ok else '❌'}")
+    summary(f"- Captura: {info.get('source', '?')}, {info.get('sampleRate', '?')} Hz, janela {info.get('windowSize', '?')}")
+    summary(f"- {data.get('eventsPerSecond', 0)} eventos/s, {data.get('fps', 0)} fps")
+    summary("")
+    summary("| Etapa (p50, ms) | Valor |\n|---|---|")
+    summary(f"| Metade da janela | {data.get('halfWindowMs') or 0:.1f} |")
+    summary(f"| Áudio → evento | {ms('audioToEventMs')} |")
+    summary(f"| Detecção | {ms('detectionMs')} |")
+    summary(f"| JS → desenhado | {ms('jsToDrawnMs')} |")
+    summary(f"| **Total estimado** | **{ms('totalEstimatedMs')}** |")
+    summary("")
+    summary("A latência da web aqui é só referência: o número que vale é o do celular. Capturas de tela no artefato **web-smoke**.")
+finally:
+    server.terminate()
+
+sys.exit(0 if ok else 1)

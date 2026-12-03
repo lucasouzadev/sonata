@@ -1,0 +1,30 @@
+# Checagem sem segredos: compila a web e o plugin, roda os testes do detector
+# e abre o afinador no Chrome com um microfone falso. Capturas no artefato web-smoke.
+name: check
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "check-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Compilar (plugin + tipos + web)
+        run: npm run build
+      - name: Testes do detector (TypeScript)
+        run: npm test
+      - name: Afinador no Chrome com microfone falso
+        run: |
+          python3 -m pip install --quiet playwright==1.55.0
+          CHROME_PATH="$(command -v google-chrome || command -v chromium)" python3 ci/web_smoke.py "$RUNNER_TEMP/web-smoke"
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: web-smoke, path: "${{ runner.temp }}/web-smoke/", retention-days: 7, if-no-files-found: ignore }

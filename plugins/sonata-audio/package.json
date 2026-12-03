@@ -1,0 +1,40 @@
+{
+  "name": "sonata-audio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Plugin local do Sonata: captura do microfone e detecção de nota (iOS, Android e web)",
+  "main": "dist/esm/index.js",
+  "module": "dist/esm/index.js",
+  "types": "dist/esm/index.d.ts",
+  "files": [
+    "android/src/main/",
+    "android/build.gradle",
+    "android/proguard-rules.pro",
+    "dist/",
+    "ios/Sources",
+    "Package.swift",
+    "SonataAudio.podspec"
+  ],
+  "author": "Sonata",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://example.invalid/sonata-audio"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "watch": "tsc -p tsconfig.json --watch"
+  },
+  "peerDependencies": {
+    "@capacitor/core": ">=8.0.0"
+  },
+  "capacitor": {
+    "ios": {
+      "src": "ios"
+    },
+    "android": {
+      "src": "android"
+    }
+  }
+}

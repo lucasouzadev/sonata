@@ -1,0 +1,65 @@
+# Compila o app iOS (com o plugin em Swift) para o simulador, sem assinatura nem conta Apple,
+# abre no simulador e tira uma captura de tela. Não instala num iPhone de verdade.
+# Baseado em agent-kit-skill/ci-device-lab/templates/workflows/ios-simulator.yml.
+name: ios-simulator
+on:
+  workflow_dispatch:
+    inputs:
+      ref: { description: "Branch, tag ou commit", default: main }
+permissions: { contents: read }
+concurrency: { group: "ios-simulator-${{ inputs.ref }}", cancel-in-progress: false }
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: "${{ inputs.ref }}" }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Compilar a web e sincronizar com o iOS
+        run: npm run build && npx cap sync ios
+      - name: xcodebuild para o simulador (sem assinatura)
+        working-directory: ios/App
+        run: |
+          xcodebuild -version
+          mkdir -p "$RUNNER_TEMP/out"
+          set +e
+          xcodebuild build -project App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/out/xcodebuild.log" 2>&1
+          status=$?
+          set -e
+          tail -n 30 "$RUNNER_TEMP/out/xcodebuild.log"
+          if [ $status -ne 0 ]; then
+            {
+              echo "## Build iOS falhou"
+              echo '```'
+              grep -E "error:|warning: .*Sonata" "$RUNNER_TEMP/out/xcodebuild.log" | head -40
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit $status
+          fi
+          app=$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 2 -name '*.app' -type d | head -1)
+          echo "APP_PATH=$app" >> "$GITHUB_ENV"
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/out/sonata-simulador.zip"
+      - name: Abrir no simulador e capturar a tela
+        run: |
+          udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d, reverse=True) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")))')
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl install "$udid" "$APP_PATH"
+          xcrun simctl privacy "$udid" grant microphone app.sonata.poc || true
+          xcrun simctl launch "$udid" app.sonata.poc
+          sleep 12
+          xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/out/ios-simulador.png"
+          {
+            echo "## App iOS no simulador"
+            echo "- Compilou com o plugin em Swift ($(xcodebuild -version | head -1))."
+            echo "- Captura em **ios-simulador.png** no artefato **sonata-ios**. O simulador não serve para medir latência."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: sonata-ios, path: "${{ runner.temp }}/out/", retention-days: 7, if-no-files-found: ignore }

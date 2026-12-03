@@ -1,0 +1,27 @@
+{
+  "name": "sonata-poc",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Prova de conceito do afinador do Sonata: Capacitor + plugin nativo de áudio",
+  "type": "module",
+  "scripts": {
+    "build:plugin": "tsc -p plugins/sonata-audio/tsconfig.json",
+    "dev": "npm run build:plugin && vite --host",
+    "build": "npm run build:plugin && tsc --noEmit && vite build",
+    "sync": "npm run build && cap sync",
+    "ios": "npm run sync && cap open ios",
+    "android": "npm run sync && cap open android",
+    "test": "node test/detector.test.ts"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.3.7",
+    "@capacitor/core": "8.3.7",
+    "@capacitor/ios": "8.3.7",
+    "sonata-audio": "file:./plugins/sonata-audio"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.3.7",
+    "typescript": "5.9.3",
+    "vite": "8.3.8"
+  }
+}
