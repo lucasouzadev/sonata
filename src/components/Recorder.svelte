@@ -18,7 +18,6 @@
     tuner,
   } from '../lib/tuner.svelte';
   import AlertsSheet from './AlertsSheet.svelte';
-  import Icon from './Icon.svelte';
   import NoteWheel from './NoteWheel.svelte';
   import PillSelect from './PillSelect.svelte';
   import SettingsSheet from './SettingsSheet.svelte';
@@ -100,22 +99,22 @@
 
 <svelte:window onkeydown={onkey} />
 
-<header class="bar">
-  <button class="round" aria-label={t('back')} onclick={onback}><Icon name="back" /></button>
-  <div class="title">
-    <h1>{title}</h1>
-    <p>{t('a4Line', { hz: prefs.a4Hz })}{tuner.recording ? ` · ${stopwatch(elapsed)}` : ''}</p>
-  </div>
-  <div class="bar-right">
-    <button id="btn-alerts" class="round" aria-label={t('alerts')} onclick={() => (alertsOpen = true)}>
-      <Icon name="alert" />
-      {#if tuner.offCount > 0}<span class="badge" aria-hidden="true"></span>{/if}
+<main class="scroll recorder">
+  <div class="bar">
+    <button class="br back round" onclick={onback}><span class="t">&lt; {t('back').toLowerCase()}</span></button>
+    <span class="grow"></span>
+    <button id="btn-fx" class="ib" aria-label={t('fx')} onclick={() => toast(t('fxSoon'))}>fx</button>
+    <button id="btn-alerts" class="ib" aria-label={t('alerts')} onclick={() => (alertsOpen = true)}>
+      {#if tuner.offCount > 0}<span class="tag er">!</span>{:else}<span class="tag ok">!</span>{/if}
     </button>
-    <button id="btn-settings" class="round" aria-label={t('settings')} onclick={() => (settingsOpen = true)}><Icon name="sliders" /></button>
+    <button id="btn-settings" class="ib" aria-label={t('settings')} onclick={() => (settingsOpen = true)}>≡</button>
   </div>
-</header>
+  <div class="hd">
+    <p class="pre">{'{'}{t('tuner').toLowerCase()}{'}'}</p>
+    <h1 class="ttl s">{title}</h1>
+    <p class="sub">{'{'}{t('a4Line', { hz: prefs.a4Hz })}{'}'}</p>
+  </div>
 
-<main class="recorder">
   <div class="selectors">
     <PillSelect
       label={t('key')}
@@ -123,42 +122,31 @@
       options={NOTE_NAMES.map((n, i) => ({ value: String(i), label: n }))}
       onchange={(v) => setPref('key', v)}
     />
-    <PillSelect label={t('scale')} value={prefs.scale} options={SCALES.map((s) => ({ value: s.id, label: t(s.label) }))} onchange={(v) => setPref('scale', v)} />
-    <span class="grow"></span>
+    <PillSelect label={t('scale')} value={prefs.scale} options={SCALES.map((s) => ({ value: s.id, label: t(s.label).toLowerCase() }))} onchange={(v) => setPref('scale', v)} />
     <PillSelect
       label={t('instrument')}
-      icon="piano"
       value={prefs.instrument}
       disabled={tuner.recording}
-      options={INSTRUMENTS.map((i) => ({ value: i.id, label: t(i.label) }))}
+      options={INSTRUMENTS.map((i) => ({ value: i.id, label: t(i.label).toLowerCase() }))}
       onchange={(v) => setPref('instrument', v)}
     />
   </div>
+
+  {#if tuner.recording}
+    <p class="ln ek recl"><span class="k"><span class="dot" aria-hidden="true"></span> {t('recordingNow')} {stopwatch(elapsed)}</span><span class="d"></span></p>
+  {/if}
 
   <div class="wheel-wrap">
     <NoteWheel keyPc={prefs.key} scale={prefs.scale} />
     <p id="quick" class="status" aria-live="polite">{status}</p>
   </div>
-
-  <div class="rec-tools">
-    <button id="btn-fx" class="chip" onclick={() => toast(t('fxSoon'))}><Icon name="plus" size={16} />{t('fx')}</button>
-    <!-- MIDI e Acordes ficam escondidos até a v2 (decisão do Juice). -->
-    <div class="tabs small" role="tablist">
-      <button role="tab" aria-selected="true">{t('tabAudio')}</button>
-    </div>
-  </div>
 </main>
 
 <footer class="dock rec-dock">
-  <button id="btn-mic" class="round big" class:active={tuner.running} aria-pressed={tuner.running} aria-label={t('mic')} onclick={toggleMic}>
-    <Icon name="mic" />
-  </button>
-  <button id="btn-tone" class="round big" class:active={toneOn} aria-pressed={toneOn} aria-label={t('tone')} onclick={toggleTone}>
-    <Icon name="speaker" />
-  </button>
-  <span class="grow"></span>
-  <button id="btn-record" class="record-pill" class:on={tuner.recording} disabled={tuner.starting} onclick={toggleRecord}>
-    <span class="rec-dot" aria-hidden="true"></span>
+  <button id="btn-mic" class="sq lt" aria-pressed={tuner.running} aria-label={t('mic')} onclick={toggleMic}>mic</button>
+  <button id="btn-tone" class="sq lt" class:on={toneOn} aria-pressed={toneOn} aria-label={t('tone')} onclick={toggleTone}>♪</button>
+  <button id="btn-record" class="cta" class:stop={tuner.recording} disabled={tuner.starting} onclick={toggleRecord}>
+    <span class="dot" aria-hidden="true"></span>
     <span>{tuner.recording ? `${t('stop')} · ${stopwatch(elapsed)}` : t('record')}</span>
   </button>
 </footer>

@@ -10,7 +10,6 @@
   import { decodeAndDetect, fetchLink, ImportError, readFile, type ImportedAudio } from '../lib/importAudio';
   import { prefs } from '../lib/tuner.svelte';
   import { INSTRUMENTS } from '../lib/music';
-  import Icon from './Icon.svelte';
   import Sheet from './Sheet.svelte';
 
   let { onrecord }: { onrecord: (target: string, name: string) => void } = $props();
@@ -141,13 +140,12 @@
     <p class="busy" role="status"><span class="spinner" aria-hidden="true"></span>{busy}</p>
   {:else if mode === 'library'}
     <div class="ref-list">
-      <button class="ref-back" onclick={() => (mode = 'menu')}><Icon name="back" size={16} />{t('refLibrary')}</button>
+      <button class="ref-back" onclick={() => (mode = 'menu')}>&lt;&nbsp;{t('refLibrary')}</button>
       {#if loose.length === 0}
         <p class="hint">{t('noLoose')}</p>
       {:else}
         {#each loose as r (r.id)}
           <button class="ref-row" onclick={() => useRecording(r.id, r.title)}>
-            <span class="ref-icon"><Icon name="wave" size={18} /></span>
             <span class="ref-text"><strong>{r.title}</strong><small>{shortDate(r.createdAt)} · {duration(r.durationMs)}{r.stats?.topNote ? ` · ${r.stats.topNote}` : ''}</small></span>
           </button>
         {/each}
@@ -155,7 +153,7 @@
     </div>
   {:else if mode === 'link'}
     <form class="stack" novalidate onsubmit={onlink}>
-      <button type="button" class="ref-back" onclick={() => (mode = 'menu')}><Icon name="back" size={16} />{t('refLink')}</button>
+      <button type="button" class="ref-back" onclick={() => (mode = 'menu')}>&lt;&nbsp;{t('refLink')}</button>
       <!-- svelte-ignore a11y_autofocus -->
       <input class="field" type="url" inputmode="url" autocomplete="off" bind:value={link} oninput={() => (error = null)} placeholder={t('linkPlaceholder')} aria-label={t('refLink')} autofocus />
       <button type="submit" class="pill primary" disabled={!link.trim()}>{t('download')}</button>
@@ -163,19 +161,16 @@
   {:else}
     <div class="ref-list">
       <button class="ref-row" onclick={() => onrecord(target ?? 'new', name)}>
-        <span class="ref-icon rec"><Icon name="mic" size={18} /></span>
+        <span class="ref-icon rec"></span>
         <span class="ref-text"><strong>{t('refRecord')}</strong><small>{t('refRecordSub')}</small></span>
       </button>
       <button class="ref-row" onclick={() => (mode = 'library')}>
-        <span class="ref-icon"><Icon name="folder" size={18} /></span>
         <span class="ref-text"><strong>{t('refLibrary')}</strong><small>{t('refLibrarySub')}</small></span>
       </button>
       <button class="ref-row" onclick={() => fileInput.click()}>
-        <span class="ref-icon"><Icon name="file" size={18} /></span>
         <span class="ref-text"><strong>{t('refFile')}</strong><small>{t('refFileSub')}</small></span>
       </button>
       <button class="ref-row" onclick={() => (mode = 'link')}>
-        <span class="ref-icon"><Icon name="wave" size={18} /></span>
         <span class="ref-text"><strong>{t('refLink')}</strong><small>{t('refLinkSub')}</small></span>
       </button>
     </div>

@@ -5,10 +5,10 @@
   import { bytes, dateTime, duration } from '../lib/format';
   import { t } from '../lib/i18n';
   import { library, type Recording } from '../lib/library';
-  import { NOTE_NAMES, TUNE_COLORS, tuneClass } from '../lib/music';
+  import { NOTE_NAMES } from '../lib/music';
+  import { scoreTone } from '../lib/theme.svelte';
   import { centsOff, noteName, type PitchTrack } from '../lib/pitch';
   import GuideChart from './GuideChart.svelte';
-  import Icon from './Icon.svelte';
   import Menu, { type MenuItem } from './Menu.svelte';
   import PitchChart from './PitchChart.svelte';
   import Sheet from './Sheet.svelte';
@@ -21,7 +21,6 @@
   let playing = $state(false);
   let pos = $state(0);
   let menu = $state<{ anchor: HTMLElement; items: MenuItem[] } | null>(null);
-  let alertsOpen = $state(false);
   let infoOpen = $state(false);
   let moreBtn: HTMLButtonElement;
   let analysis = $state.raw<TakeAnalysis | null>(null);
@@ -143,87 +142,97 @@
   const s = $derived(rec.stats);
   const range = $derived(s && s.low !== null && s.high !== null ? `${noteName(s.low)}–${noteName(s.high)}` : '—');
   const score = $derived(analysis?.score ?? rec.analysis?.score ?? null);
-  const heading = $derived(
-    isTake
-      ? score !== null
-        ? t('scoreHeading', { n: score })
-        : analyzing
-          ? t('analyzing')
-          : t('noCompare')
-      : s && s.voiced
-        ? `${s.pctInTune}% ${t('inTune').toLowerCase()}`
-        : t('noNotes'),
-  );
-  const color = $derived(
-    isTake && score !== null
-      ? score >= 80
-        ? TUNE_COLORS.good
-        : score >= 50
-          ? TUNE_COLORS.near
-          : TUNE_COLORS.off
-      : s && s.voiced
-        ? TUNE_COLORS[tuneClass(s.avgAbsCents)]
-        : 'var(--ink-3)',
-  );
-  const alertCount = $derived(isTake ? takeErrs.length : errors.length);
+  /** Número principal: nota do take (acertos) ou % no tom; cor pelo resultado. */
+  const mainValue = $derived(isTake ? (score !== null ? score : null) : s && s.voiced ? s.pctInTune : null);
+  const mainLabel = $derived(isTake ? t('hits') : t('inTune'));
+  const mainTone = $derived(mainValue === null ? '' : scoreTone(mainValue));
+  const emptyLine = $derived(isTake ? (analyzing ? t('analyzing') : t('noCompare')) : t('noNotes'));
 </script>
 
-<header class="bar">
-  <button class="round" aria-label={t('back')} onclick={onback}><Icon name="back" /></button>
-  <div class="title">
-    <h1>{rec.title}</h1>
-    <p>{project && isTake ? `${project.name} · ` : ''}{dateTime(rec.createdAt)} · {duration(rec.durationMs)}</p>
-  </div>
-  <div class="bar-right">
-    <button class="round" aria-label={t('alerts')} onclick={() => (alertsOpen = true)}>
-      <Icon name="alert" />
-      {#if alertCount}<span class="badge" aria-hidden="true"></span>{/if}
-    </button>
+<main class="scroll take-main">
+  <div class="bar">
+    <button class="br back round" onclick={onback}><span class="t">&lt; {t('back').toLowerCase()}</span></button>
+    <span class="grow"></span>
     <button
-      class="round"
+      class="ib"
       bind:this={moreBtn}
       aria-label={t('more')}
       onclick={() =>
         (menu = {
           anchor: moreBtn,
-          items: menuItems(),
-        })}><Icon name="more" /></button
+          items: [...menuItems(), { label: t('details'), onselect: () => (infoOpen = true) }],
+        })}>···</button
     >
   </div>
-</header>
+  <div class="hd">
+    <p class="pre">{'{'}{project && isTake ? project.name.toLowerCase() : t('recordingPre')}{'}'}</p>
+    <h1 class="ttl s">{rec.title}</h1>
+    <p class="sub">{'{'} {dateTime(rec.createdAt)} · {duration(rec.durationMs)} {'}'}</p>
+  </div>
 
-<main class="scroll take-main">
-  <section class="take" style="--tint:{color}" data-testid="take">
-    <h2 class="take-heading">{heading}</h2>
-    {#if isTake && analysis && track && ref}
-      <GuideChart
-        refNotes={analysis.refNotes}
-        durationMs={ref.durationMs}
-        {analysis}
-        takeTrack={track}
-        posMs={warpAt(analysis.warp, pos)}
-        onseek={(ms) => seek(Math.max(0, warpAt(analysis!.warp, ms, true)))}
-      />
-    {:else if track && track.t.length}
-      <PitchChart {track} durationMs={rec.durationMs} posMs={pos} onseek={seek} />
-    {:else}
-      <div class="pitch-chart placeholder" aria-hidden="true"><Icon name="wave" size={48} /></div>
-    {/if}
-    {#if isTake && analysis}
+  <section class="take gx" data-testid="take">
+    <div class="chart-col">
+      {#if isTake && analysis && track && ref}
+        <GuideChart
+          refNotes={analysis.refNotes}
+          durationMs={ref.durationMs}
+          {analysis}
+          takeTrack={track}
+          posMs={warpAt(analysis.warp, pos)}
+          onseek={(ms) => seek(Math.max(0, warpAt(analysis!.warp, ms, true)))}
+        />
+      {:else if track && track.t.length}
+        <PitchChart {track} durationMs={rec.durationMs} posMs={pos} onseek={seek} />
+      {:else}
+        <div class="pitch-chart placeholder" aria-hidden="true">. : - = + * # % @</div>
+      {/if}
+      <p class="pt" class:on={playing}>{duration(pos)} / {duration(rec.durationMs)}</p>
+    </div>
+    <div class="side-col">
       <dl class="stats">
-        <div><dt>{t('hits')}</dt><dd data-testid="hits">{analysis.hits}/{analysis.total}</dd></div>
-        <div><dt>{t('tuningLabel')}</dt><dd>{analysis.hits ? `±${t('cents', { n: String(analysis.avgAbsCents).replace('.', ',') })}` : '—'}</dd></div>
-        <div><dt>{t('rhythm')}</dt><dd>{analysis.timingMs !== null ? `±${analysis.timingMs} ms` : '—'}</dd></div>
+        <div class="stat">
+          <dt>{mainLabel}</dt>
+          <dd>
+            {#if mainValue !== null}<span class="big {mainTone === 'good' ? 'hlb' : mainTone === 'off' ? 'elb' : ''}">{mainValue}%</span>{:else}—{/if}
+          </dd>
+        </div>
+        {#if isTake && analysis}
+          <div class="stat"><dt>{t('tuningLabel')}</dt><dd>{analysis.hits ? `±${String(analysis.avgAbsCents).replace('.', ',')}` : '—'}<small>¢</small></dd></div>
+          <div class="stat"><dt>{t('rhythm')}</dt><dd>{analysis.timingMs !== null ? `±${analysis.timingMs}` : '—'}<small>ms</small></dd></div>
+          <div class="stat wide"><dt>{t('hits')}</dt><dd data-testid="hits">{analysis.hits}/{analysis.total}</dd></div>
+        {:else}
+          <div class="stat"><dt>{t('topNote')}</dt><dd data-testid="top-note">{s?.topNote ?? '—'}</dd></div>
+          <div class="stat"><dt>{t('avgCents')}</dt><dd>{s && s.voiced ? String(s.avgAbsCents).replace('.', ',') : '—'}<small>¢</small></dd></div>
+          <div class="stat wide"><dt>{t('range')}</dt><dd>{range}</dd></div>
+        {/if}
       </dl>
-      <p class="take-caption">{t('guideHint')}</p>
-    {:else}
-    <dl class="stats">
-      <div><dt>{t('topNote')}</dt><dd data-testid="top-note">{s?.topNote ?? '—'}</dd></div>
-      <div><dt>{t('avgCents')}</dt><dd>{s && s.voiced ? t('cents', { n: String(s.avgAbsCents).replace('.', ',') }) : '—'}</dd></div>
-      <div><dt>{t('range')}</dt><dd>{range}</dd></div>
-    </dl>
-    <p class="take-caption">{t('chartHint')}</p>
-    {/if}
+      {#if mainValue === null}<p class="sum">{emptyLine}</p>{/if}
+      <div class="rule" aria-hidden="true"></div>
+      {#if isTake}
+        <p class="cap">{t('takeErrorsTitle').toLowerCase()} {#if takeErrs.length}<span class="tag er">{takeErrs.length}</span>{/if}</p>
+        {#if takeErrs.length === 0}
+          <p class="sum">{analysis ? t('noErrors') : t('noCompare')}</p>
+        {:else}
+          {#each takeErrs as e, i (i)}
+            <button class="lrow-main err-row" onclick={() => seek(e.t)}>
+              <span class="ln"><span class="k">{duration(e.t)}  {errText(e)}</span><span class="d"></span><span class="v"><span class="tag {e.kind === 'late' || e.kind === 'early' ? 'pl' : 'er'}">{e.kind === 'late' || e.kind === 'early' ? '~' : '!'}</span></span></span>
+            </button>
+          {/each}
+        {/if}
+      {:else}
+        <p class="cap">{t('outOfTune')} {#if errors.length}<span class="tag er">{errors.length}</span>{/if}</p>
+        {#if errors.length === 0}
+          <p class="sum">{t('alertsEmpty')}</p>
+        {:else}
+          {#each errors as e (e.t)}
+            <button class="lrow-main err-row" onclick={() => seek(e.t)}>
+              <span class="ln"><span class="k">{duration(e.t)}  {e.note}</span><span class="d"></span><span class="v"><span class="tag er">{e.cents > 0 ? '+' : '−'}{Math.abs(e.cents)} cents</span></span></span>
+            </button>
+          {/each}
+        {/if}
+      {/if}
+      <p class="sum hint-line">{isTake && analysis ? t('guideHint') : t('chartHint')}</p>
+    </div>
   </section>
 </main>
 
@@ -242,55 +251,14 @@
 {/if}
 
 <footer class="dock take-dock">
-  <button class="round big" aria-label={t('details')} onclick={() => (infoOpen = true)}><Icon name="sliders" /></button>
-  <button id="btn-play" class="chip big" disabled={!url} onclick={play}>
-    <Icon name={playing ? 'pause' : 'play'} size={18} />{playing ? t('pause') : t('play')}
-  </button>
-  <button class="chip big" disabled={!url} onclick={stop}><Icon name="stop" size={18} />{t('stop')}</button>
-  <span class="grow"></span>
-  <button class="round big" aria-label={t('newTake')} onclick={onnew}><Icon name="plus" size={22} /></button>
+  <button id="btn-play" class="cta" disabled={!url} onclick={play}>{playing ? `❚❚ ${t('pause')}` : `▶ ${t('play')}`}</button>
+  <button class="sq" disabled={!url} aria-label={t('stop')} onclick={stop}>■</button>
+  <button class="sq lt" aria-label={t('newTake')} onclick={onnew}>+</button>
 </footer>
 
 {#if menu}
   <Menu anchor={menu.anchor} items={menu.items} label={t('more')} onclose={() => (menu = null)} />
 {/if}
-
-<Sheet open={alertsOpen} label={t('alertsTitle')} onclose={() => (alertsOpen = false)}>
-  {#if isTake}
-    <h2>{t('takeErrorsTitle')}</h2>
-    <p class="hint">{t('takeErrorsHint')}</p>
-    {#if takeErrs.length === 0}
-      <p>{analysis ? t('noErrors') : t('noCompare')}</p>
-    {:else}
-      <ul class="alerts">
-        {#each takeErrs as e, i (i)}
-          <li>
-            <button class="link" onclick={() => { seek(e.t); alertsOpen = false; }}>{duration(e.t)}</button>
-            <span class="err-dot {e.kind}" aria-hidden="true"></span>
-            <span>{errText(e)}</span>
-          </li>
-        {/each}
-      </ul>
-    {/if}
-  {:else}
-  <h2>{t('alertsTitle')}</h2>
-  <p class="hint">{t('alertsHint')}</p>
-  {#if errors.length === 0}
-    <p>{t('alertsEmpty')}</p>
-  {:else}
-    <ul class="alerts">
-      {#each errors as e (e.t)}
-        <li>
-          <button class="link" onclick={() => { seek(e.t); alertsOpen = false; }}>{duration(e.t)}</button>
-          <strong>{e.note}</strong>
-          <span class="muted">{e.cents > 0 ? '+' : '−'}{Math.abs(e.cents)} cents</span>
-        </li>
-      {/each}
-    </ul>
-  {/if}
-  {/if}
-  <button class="pill ghost" onclick={() => (alertsOpen = false)}>{t('close')}</button>
-</Sheet>
 
 <Sheet open={infoOpen} label={t('details')} onclose={() => (infoOpen = false)}>
   <h2>{t('details')}</h2>

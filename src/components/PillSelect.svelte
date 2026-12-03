@@ -3,8 +3,6 @@
    * Pílula de escolha (tom, escala, instrumento). Por baixo é um <select> nativo:
    * no iPhone abre a roleta do sistema, no desktop um dropdown.
    */
-  import Icon from './Icon.svelte';
-
   let {
     label,
     value,
@@ -24,10 +22,8 @@
   const current = $derived(options.find((o) => o.value === value)?.label ?? value);
 </script>
 
-<label class="pill-select" class:disabled>
-  {#if icon}<Icon name={icon} size={16} />{/if}
-  <span class="ps-text">{current}</span>
-  <Icon name="updown" size={14} />
+<label class="pill-select br" class:disabled data-icon={icon}>
+  <span class="t">{current}</span>&nbsp;▾
   <select aria-label={label} {value} {disabled} onchange={(e) => onchange((e.currentTarget as HTMLSelectElement).value)}>
     {#each options as o (o.value)}
       <option value={o.value}>{o.label}</option>

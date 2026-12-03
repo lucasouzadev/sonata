@@ -42,7 +42,7 @@
 >
   {#if open}
     <div class="sheet-body" bind:this={body}>
-      <div class="grabber" aria-hidden="true"></div>
+      <div class="grabber" aria-hidden="true">────</div>
       {@render children()}
     </div>
   {/if}

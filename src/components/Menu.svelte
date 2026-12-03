@@ -44,20 +44,23 @@
   }}
 >
   <div class={wide ? 'popover-body' : 'sheet-body'}>
-    {#if !wide}<div class="grabber" aria-hidden="true"></div>{/if}
+    {#if !wide}<div class="grabber" aria-hidden="true">────</div>{/if}
+    <p class="cap">{label.toLowerCase()}</p>
     <ul class="menu" role="menu">
       {#each items as item (item.label)}
         <li role="none">
           <button
             role="menuitem"
+            class="ln"
             class:danger={item.danger}
+            class:mk={item.checked}
             onclick={() => {
               onclose();
               item.onselect();
             }}
           >
-            <span>{item.label}</span>
-            {#if item.checked}<span class="check" aria-hidden="true">✓</span>{/if}
+            <span class="k">{item.label.toLowerCase()}</span><span class="d"></span>
+            <span class="v" aria-hidden="true">{item.checked ? '*' : item.danger ? '!' : ''}</span>
           </button>
         </li>
       {/each}

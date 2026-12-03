@@ -45,7 +45,7 @@ const pt = {
   range: 'Extensão',
   cents: '{n} cents',
   noNotes: 'Nenhuma nota reconhecida nesta gravação.',
-  chartHint: 'Verde: até 15 cents. Amarelo: até 35. Vermelho: mais que isso.',
+  chartHint: 'Amarelo: no tom, até 15 cents. Tinta: até 35. Coral: fora do tom. Toque para pular.',
   webStorage:
     'No navegador, as gravações ficam guardadas só neste navegador. O Safari pode apagá-las se o site ficar 7 dias sem uso; no app instalado isso não acontece.',
   loadFailed: 'Não consegui abrir a biblioteca: {msg}',
@@ -181,7 +181,7 @@ const pt = {
   tuningLabel: 'Afinação',
   rhythm: 'Ritmo',
   scoreHeading: '{n}% de acertos',
-  guideHint: 'Faixas cinza: a referência. A linha é o seu take: verde no tom, amarela perto, vermelha fora do tom ou nota errada. Faixa vermelha: nota que faltou.',
+  guideHint: 'Faixas cinza: a referência. A linha é o seu take: amarela no tom, tinta perto, coral fora do tom ou nota errada. Faixa coral: nota que faltou.',
   takeErrorsTitle: 'Erros do take',
   takeErrorsHint: 'Nota errada, nota que faltou, fora do tom (mais de 35 cents) e fora do tempo (mais de 150 ms). Toque no tempo para ouvir.',
   errWrong: '{played} no lugar de {expected}',
@@ -201,6 +201,16 @@ const pt = {
   openProject: 'Abrir projeto',
   referenceSet: 'Referência pronta. Agora grave um take.',
   projectCreated: 'Projeto criado.',
+  tagline: 'afine. grave. escute.',
+  projectsCount: '{n} projetos',
+  projectsCountOne: '1 projeto',
+  recordingNow: 'gravando',
+  recordingPre: 'gravação',
+  outOfTune: 'fora do tom',
+  sortShortNewest: 'recentes',
+  sortShortOldest: 'antigas',
+  sortShortName: 'nome',
+  sortShortLongest: 'duração',
 };
 
 type Dict = typeof pt;
@@ -248,7 +258,7 @@ const en: Dict = {
   range: 'Range',
   cents: '{n} cents',
   noNotes: 'No notes recognized in this recording.',
-  chartHint: 'Green: within 15 cents. Yellow: within 35. Red: beyond that.',
+  chartHint: 'Yellow: in tune, within 15 cents. Ink: within 35. Coral: out of tune. Tap to jump.',
   webStorage:
     'In the browser, recordings are kept only in this browser. Safari may erase them if the site goes unused for 7 days; the installed app does not.',
   loadFailed: 'Could not open the library: {msg}',
@@ -384,7 +394,7 @@ const en: Dict = {
   tuningLabel: 'Tuning',
   rhythm: 'Timing',
   scoreHeading: '{n}% right',
-  guideHint: 'Gray bars: the reference. The line is your take: green in tune, yellow close, red out of tune or wrong note. Red bar: a missed note.',
+  guideHint: 'Gray bars: the reference. The line is your take: yellow in tune, ink close, coral out of tune or wrong note. Coral bar: a missed note.',
   takeErrorsTitle: 'Take errors',
   takeErrorsHint: 'Wrong notes, missed notes, out of tune (over 35 cents) and off time (over 150 ms). Tap the time to listen.',
   errWrong: '{played} instead of {expected}',
@@ -404,6 +414,16 @@ const en: Dict = {
   openProject: 'Open project',
   referenceSet: 'Reference ready. Now record a take.',
   projectCreated: 'Project created.',
+  tagline: 'tune. record. listen.',
+  projectsCount: '{n} projects',
+  projectsCountOne: '1 project',
+  recordingNow: 'recording',
+  recordingPre: 'recording',
+  outOfTune: 'out of tune',
+  sortShortNewest: 'newest',
+  sortShortOldest: 'oldest',
+  sortShortName: 'name',
+  sortShortLongest: 'longest',
 };
 
 export type TextKey = keyof Dict;

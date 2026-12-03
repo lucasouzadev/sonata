@@ -1,6 +1,8 @@
 <script lang="ts">
   import { unlockWebAudio } from 'sonata-audio';
 
+  import Background from './components/Background.svelte';
+  import Ghost from './components/Ghost.svelte';
   import Library from './components/Library.svelte';
   import ProjectView from './components/ProjectView.svelte';
   import Recorder from './components/Recorder.svelte';
@@ -20,9 +22,21 @@
     toast,
   } from './lib/app.svelte';
   import { t } from './lib/i18n';
+  import { initTheme } from './lib/theme.svelte';
   import { initTuner, setTunerHooks, startTuner, stopRecording, stopTuner, tuner } from './lib/tuner.svelte';
 
+  initTheme();
   initTuner();
+
+  /** Tela larga: biblioteca fixa à esquerda e a tela ativa à direita, como no protótipo. */
+  const wideMq = typeof matchMedia !== 'undefined' ? matchMedia('(min-width: 1024px)') : null;
+  let wide = $state(wideMq?.matches ?? false);
+  $effect(() => {
+    if (!wideMq) return;
+    const on = () => (wide = wideMq.matches);
+    wideMq.addEventListener('change', on);
+    return () => wideMq.removeEventListener('change', on);
+  });
   setTunerHooks({
     notify: toast,
     ended: async (e) => {
@@ -116,7 +130,16 @@
 
 <svelte:window onkeydown={onkey} />
 
-<div class="screen" data-screen={app.screen}>
+<div class="crt">
+<div class="app" class:wide data-screen={app.screen}>
+  <Background screen={app.screen} {wide} />
+  <div class="panes">
+  {#if wide}
+    <div class="pane pane-lib">
+      <Library onquick={quickRecord} onrenameproject={startRenameProject} ondeleteproject={(id) => (deletingProject = id)} />
+    </div>
+  {/if}
+  <div class="pane screen" data-screen={app.screen}>
   {#if app.screen === 'recorder'}
     <Recorder onback={leaveRecorder} />
   {:else if app.screen === 'recording' && openRec}
@@ -147,9 +170,20 @@
       onrename={() => openProject && startRenameProject(openProject.id)}
       ondelete={() => openProject && (deletingProject = openProject.id)}
     />
+  {:else if wide}
+    <main class="scroll idle">
+      <Ghost>
+        <div class="wn">{app.recordings.length}</div>
+        <p class="wcn">{t('tabRecordings').toLowerCase()}</p>
+      </Ghost>
+      <p class="sum center">{t('tagline')}</p>
+    </main>
   {:else}
     <Library onquick={quickRecord} onrenameproject={startRenameProject} ondeleteproject={(id) => (deletingProject = id)} />
   {/if}
+  </div>
+  </div>
+</div>
 </div>
 
 <Sheet open={app.renaming !== null} label={t('rename')} onclose={() => (app.renaming = null)}>

@@ -5,7 +5,7 @@
    * Sem take, mostra só as faixas (prévia da referência no projeto).
    */
   import { warpAt, type Note, type NoteStatus, type TakeAnalysis } from '../lib/analysis';
-  import { TUNE_COLORS } from '../lib/music';
+  import { palette } from '../lib/theme.svelte';
   import { noteName, type PitchTrack } from '../lib/pitch';
 
   let {
@@ -31,14 +31,11 @@
   let canvas: HTMLCanvasElement;
   let size = $state({ w: 0, h: 0, dpr: 1 });
 
-  const COLOR: Record<NoteStatus | 'extra', string> = {
-    good: TUNE_COLORS.good,
-    near: TUNE_COLORS.near,
-    off: TUNE_COLORS.off,
-    wrong: TUNE_COLORS.off,
-    missed: TUNE_COLORS.off,
-    extra: 'rgba(20,20,30,0.3)',
-  };
+  /** Cor da linha do take por nota: tinta no tom e perto, coral fora do tom ou errada. */
+  function color(st: NoteStatus | 'extra'): string {
+    if (st === 'extra') return palette.mut;
+    return st === 'good' || st === 'near' ? palette.ink : palette.err;
+  }
 
   const range = $derived.by(() => {
     let lo = Infinity;
@@ -99,12 +96,12 @@
       const y = (m: number) => 8 + step * (r.hi - m);
       if (!compact) {
         const every = r.hi - r.lo > 14 ? 2 : 1;
-        ctx.font = '10px -apple-system, system-ui, Roboto, sans-serif';
+        ctx.font = `500 10px ${palette.mono}`;
         ctx.textBaseline = 'middle';
         for (let m = Math.ceil(r.lo); m <= r.hi; m += every) {
-          ctx.fillStyle = 'rgba(20,20,30,0.05)';
-          ctx.fillRect(left, Math.round(y(m)), w - left, 1);
-          ctx.fillStyle = 'rgba(20,20,30,0.4)';
+          ctx.fillStyle = palette.asc;
+          for (let gx = left; gx < w; gx += 6) ctx.fillRect(gx, Math.round(y(m)), 1.5, 1);
+          ctx.fillStyle = palette.mut;
           ctx.fillText(noteName(m), 0, y(m));
         }
       }
@@ -112,12 +109,12 @@
       const bh = Math.max(4, Math.min(14, step * 0.8));
       refNotes.forEach((n, i) => {
         const missed = refStatus[i] === 'missed';
-        ctx.fillStyle = missed ? 'rgba(214,69,61,0.28)' : 'rgba(20,20,30,0.12)';
+        ctx.fillStyle = missed ? palette.err : palette.asc;
+        ctx.globalAlpha = missed ? 0.45 : 0.7;
         const x0 = x(n.start);
         const bw = Math.max(3, x(n.end) - x0 - 1);
-        ctx.beginPath();
-        ctx.roundRect(x0, y(n.pitch) - bh / 2, bw, bh, bh / 2);
-        ctx.fill();
+        ctx.fillRect(x0, y(n.pitch) - bh / 2, bw, bh);
+        ctx.globalAlpha = 1;
       });
       // Take por cima, no tempo da referência.
       if (analysis && takeTrack) {
@@ -125,8 +122,8 @@
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
         ctx.lineWidth = compact ? 2 : 3;
-        analysis.takeNotes.forEach((n, k) => {
-          ctx.strokeStyle = COLOR[analysis.takeStatus[k]];
+        // Duas passadas: marca-texto amarelo nas notas no tom, depois a linha.
+        const path = (n: (typeof analysis.takeNotes)[number]) => {
           ctx.beginPath();
           let started = false;
           for (let i = n.i0; i <= n.i1; i++) {
@@ -139,13 +136,24 @@
               started = true;
             } else ctx.lineTo(px, py);
           }
-          if (started) ctx.stroke();
+          return started;
+        };
+        ctx.lineWidth = compact ? 6 : 9;
+        ctx.strokeStyle = palette.hl;
+        analysis.takeNotes.forEach((n, k) => {
+          if (analysis.takeStatus[k] === 'good' && path(n)) ctx.stroke();
+        });
+        ctx.lineWidth = compact ? 1.5 : 2;
+        analysis.takeNotes.forEach((n, k) => {
+          ctx.strokeStyle = color(analysis.takeStatus[k]);
+          if (path(n)) ctx.stroke();
         });
       }
     }
     if (onseek) {
-      ctx.fillStyle = '#111114';
-      ctx.fillRect(Math.round(x(Math.max(0, Math.min(dur, posMs)))) - 1, 0, 2, h);
+      ctx.fillStyle = palette.ink;
+      const px = Math.round(x(Math.max(0, Math.min(dur, posMs)))) - 1;
+      for (let py = 0; py < h; py += 5) ctx.fillRect(px, py, 2, 3);
     }
   });
 

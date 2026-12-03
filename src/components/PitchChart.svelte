@@ -3,7 +3,8 @@
    * As notas da gravação no tempo, coloridas pela afinação. Toque para pular para
    * aquele ponto. Linhas de fundo nas notas inteiras, com o nome à esquerda.
    */
-  import { TUNE_COLORS, tuneClass } from '../lib/music';
+  import { tuneClass } from '../lib/music';
+  import { palette } from '../lib/theme.svelte';
   import { noteName, type PitchTrack } from '../lib/pitch';
 
   let {
@@ -59,38 +60,56 @@
     if (r) {
       const y = (m: number) => 8 + ((h - 16) * (r.hi - m)) / (r.hi - r.lo);
       const step = r.hi - r.lo > 14 ? 2 : 1;
-      ctx.font = '10px -apple-system, system-ui, Roboto, sans-serif';
+      const P = palette;
+      ctx.font = `500 10px ${P.mono}`;
       ctx.textBaseline = 'middle';
       for (let m = Math.ceil(r.lo); m <= r.hi; m += step) {
-        ctx.fillStyle = 'rgba(20,20,30,0.06)';
-        ctx.fillRect(left, Math.round(y(m)), w - left, 1);
-        ctx.fillStyle = 'rgba(20,20,30,0.4)';
+        ctx.fillStyle = P.asc;
+        for (let gx = left; gx < w; gx += 6) ctx.fillRect(gx, Math.round(y(m)), 1.5, 1);
+        ctx.fillStyle = P.mut;
         ctx.fillText(noteName(m), 0, y(m));
       }
-      ctx.lineCap = 'round';
-      ctx.lineWidth = 3;
-      for (let i = 1; i < track.t.length; i++) {
+      // Duas passadas: o marca-texto amarelo por baixo do que está no tom, depois a linha.
+      const cls = (b: number) => tuneClass(Math.abs((b - Math.round(b)) * 100));
+      const joined = (i: number) => {
         const a = track.m[i - 1];
         const b = track.m[i];
-        if (a === null || b === null || Math.abs(a - b) > 0.8 || track.t[i] - track.t[i - 1] > 150) {
+        return !(a === null || b === null || Math.abs(a - b) > 0.8 || track.t[i] - track.t[i - 1] > 150);
+      };
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = P.hl;
+      for (let i = 1; i < track.t.length; i++) {
+        if (!joined(i) || cls(track.m[i]!) !== 'good') continue;
+        ctx.beginPath();
+        ctx.moveTo(x(track.t[i - 1]), y(track.m[i - 1]!));
+        ctx.lineTo(x(track.t[i]), y(track.m[i]!));
+        ctx.stroke();
+      }
+      for (let i = 1; i < track.t.length; i++) {
+        const b = track.m[i];
+        if (!joined(i)) {
           if (b !== null) {
-            ctx.fillStyle = TUNE_COLORS[tuneClass(Math.abs((b - Math.round(b)) * 100))];
+            ctx.fillStyle = cls(b) === 'off' ? P.err : P.ink;
             ctx.beginPath();
             ctx.arc(x(track.t[i]), y(b), 1.5, 0, Math.PI * 2);
             ctx.fill();
           }
           continue;
         }
-        ctx.strokeStyle = TUNE_COLORS[tuneClass(Math.abs((b - Math.round(b)) * 100))];
+        const c = cls(b!);
+        ctx.lineWidth = c === 'off' ? 3 : 2;
+        ctx.strokeStyle = c === 'off' ? P.err : P.ink;
         ctx.beginPath();
-        ctx.moveTo(x(track.t[i - 1]), y(a));
-        ctx.lineTo(x(track.t[i]), y(b));
+        ctx.moveTo(x(track.t[i - 1]), y(track.m[i - 1]!));
+        ctx.lineTo(x(track.t[i]), y(b!));
         ctx.stroke();
       }
     }
     // Cabeça de leitura.
-    ctx.fillStyle = '#111114';
-    ctx.fillRect(Math.round(x(Math.min(dur, posMs))) - 1, 0, 2, h);
+    ctx.fillStyle = palette.ink;
+    for (let py = 0; py < h; py += 5) ctx.fillRect(Math.round(x(Math.min(dur, posMs))) - 1, py, 2, 3);
   });
 
   function seek(e: PointerEvent) {
