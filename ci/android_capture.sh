@@ -5,7 +5,13 @@ set -euo pipefail
 APK="$1"; OUT="$2"; APP=app.sonata.poc
 mkdir -p "$OUT"
 
-shot() { adb exec-out screencap -p > "$OUT/$1.png"; echo "captura: $1.png"; logs "$1"; }
+shot() { adb exec-out screencap -p > "$OUT/$1.png"; echo "captura: $1.png"; labels; logs "$1"; }
+
+# Lista o que está na tela (texto, rótulos e ids) para saber em que tela o app está.
+labels() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 \
+    && python3 -I -c 'import sys,xml.etree.ElementTree as E; print("na tela: " + " | ".join(filter(None,((n.get("text") or n.get("content-desc") or "").strip()+(" #"+n.get("resource-id") if n.get("resource-id") else "") for n in E.parse(sys.argv[1]).iter("node"))))[:1200])' "$OUT/ui.xml" || true
+}
 
 # Mostra no log do job o que o app disse desde a última vez (o artefato não baixa de todo lugar).
 logs() {
@@ -34,15 +40,28 @@ tap() {
 find_xy() {
   python3 -I - "$OUT/ui.xml" "$1" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
-labels = [l.casefold() for l in sys.argv[2].split("|")]
+specs = sys.argv[2].split("|")
+ids = [x[1:] for x in specs if x.startswith("#")]
+labels = [x.casefold() for x in specs if not x.startswith("#")]
 nodes = [(n, (n.get("text") or n.get("content-desc") or "").strip()) for n in ET.parse(sys.argv[1]).iter("node")]
-# Primeiro o nome exato, depois o nome que contém o rótulo.
-for match in (lambda name, l: name == l, lambda name, l: l in name):
-    for n, name in nodes:
-        if name and any(match(name.casefold(), l) for l in labels):
-            a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds", "")))
-            print((a + c) // 2, (b + d) // 2)
-            sys.exit(0)
+def center(n):
+    a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds", "")))
+    print((a + c) // 2, (b + d) // 2)
+    sys.exit(0)
+# 1) pelo id do HTML (a WebView o expõe como resource-id)
+for n, _ in nodes:
+    rid = n.get("resource-id") or ""
+    if rid and any(rid == i or rid.endswith("/" + i) for i in ids):
+        center(n)
+# 2) pelo rótulo: exato, depois começando com ele, depois contendo; botões antes de texto solto
+tests = (lambda name, l: name == l, lambda name, l: name.startswith(l), lambda name, l: l in name)
+for match in tests:
+    for want_click in (True, False):
+        for n, name in nodes:
+            if want_click and n.get("clickable") != "true":
+                continue
+            if name and any(match(name.casefold(), l) for l in labels):
+                center(n)
 print("rótulos na tela: " + " | ".join(name for _, name in nodes if name)[:1500], file=sys.stderr)
 sys.exit(1)
 PY
@@ -55,15 +74,15 @@ adb shell am start -W -n "$APP/.MainActivity"
 sleep 15
 shot 1-biblioteca
 
-if tap "Quick Record|Gravação rápida"; then sleep 8; fi
+if tap "#btn-quick|Quick Record|Gravação rápida"; then sleep 8; fi
 shot 2-roda
 
-if tap "Record|Gravar"; then
+if tap "#btn-record|Record|Gravar"; then
   sleep 5; shot 3-gravando
-  tap "Stop|Parar" || true; sleep 4; shot 4-gravacao-aberta
+  tap "#btn-record|Stop|Parar" || true; sleep 4; shot 4-gravacao-aberta
   tap "Back|Voltar" || true; sleep 3; shot 5-biblioteca
 fi
-if tap "Quick Record|Gravação rápida"; then sleep 4; tap "Settings|Ajustes" && sleep 2 && shot 6-ajustes; fi
+if tap "#btn-quick|Quick Record|Gravação rápida"; then sleep 4; tap "#btn-settings|Settings|Ajustes" && sleep 2 && shot 6-ajustes; fi
 
 adb logcat -d > "$OUT/logcat.txt" || true
 rm -f "$OUT/ui.xml"
