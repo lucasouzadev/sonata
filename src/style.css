@@ -1045,7 +1045,7 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
-@container (min-width: 860px) {
+@container (min-width: 720px) {
   .project-cols {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 40px;

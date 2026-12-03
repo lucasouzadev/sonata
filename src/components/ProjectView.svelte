@@ -98,6 +98,7 @@
     <button class="br back round" onclick={onback}><span class="t">&lt; {t('back').toLowerCase()}</span></button>
     <span class="grow"></span>
     <button
+      id="btn-more"
       class="ib"
       bind:this={moreBtn}
       aria-label={t('more')}

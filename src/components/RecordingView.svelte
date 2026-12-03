@@ -154,6 +154,7 @@
     <button class="br back round" onclick={onback}><span class="t">&lt; {t('back').toLowerCase()}</span></button>
     <span class="grow"></span>
     <button
+      id="btn-more"
       class="ib"
       bind:this={moreBtn}
       aria-label={t('more')}
@@ -192,7 +193,7 @@
       <dl class="stats">
         <div class="stat">
           <dt>{mainLabel}</dt>
-          <dd>
+          <dd data-testid="score">
             {#if mainValue !== null}<span class="big {mainTone === 'good' ? 'hlb' : mainTone === 'off' ? 'elb' : ''}">{mainValue}%</span>{:else}—{/if}
           </dd>
         </div>
@@ -253,7 +254,7 @@
 <footer class="dock take-dock">
   <button id="btn-play" class="cta" disabled={!url} onclick={play}>{playing ? `❚❚ ${t('pause')}` : `▶ ${t('play')}`}</button>
   <button class="sq" disabled={!url} aria-label={t('stop')} onclick={stop}>■</button>
-  <button class="sq lt" aria-label={t('newTake')} onclick={onnew}>+</button>
+  <button id="btn-new-take" class="sq lt" aria-label={t('newTake')} onclick={onnew}>+</button>
 </footer>
 
 {#if menu}

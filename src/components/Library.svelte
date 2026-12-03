@@ -123,7 +123,7 @@
       <button class="br" role="tab" aria-selected={tab === 'folders'} onclick={() => (tab = 'folders')}><span class="t">{t('tabFolders').toLowerCase()}</span></button>
     </div>
     <span class="grow"></span>
-    <button class="br cb" bind:this={sortBtn} aria-label={t('more')} onclick={() => sortMenu(sortBtn)}><span class="t">{sortLabel}</span></button>
+    <button id="btn-sort" class="br cb" bind:this={sortBtn} aria-label={t('more')} onclick={() => sortMenu(sortBtn)}><span class="t">{sortLabel}</span></button>
   </div>
 
   {#if tab === 'folders'}

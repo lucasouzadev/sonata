@@ -121,6 +121,15 @@ def text(page: Page, sel: str) -> str:
     return page.locator(sel).first.inner_text().strip()
 
 
+def raw(page: Page, sel: str) -> str:
+    """Texto sem o text-transform do CSS (botões em caixa alta)."""
+    return " ".join((page.locator(sel).first.text_content() or "").split())
+
+
+def title(page: Page) -> str:
+    return text(page, ".hd h1")
+
+
 def back(page: Page) -> None:
     page.locator(".bar > .round").first.click()
     page.wait_for_timeout(400)
@@ -206,7 +215,7 @@ def part_tuner(p) -> None:
         deadline = time.time() + 25
         readout = ""
         while time.time() < deadline:
-            readout = page.locator("[data-testid=readout]").inner_text().replace("\n", " ")
+            readout = " ".join(page.locator(".wheel .wc").inner_text().split())
             if "A3" in readout:
                 break
             page.wait_for_timeout(500)
@@ -242,22 +251,21 @@ def part_tuner(p) -> None:
     def _():
         page.click("#btn-play")
         page.wait_for_timeout(1200)
-        playing = "Pausar" in page.inner_text("#btn-play") or "Pause" in page.inner_text("#btn-play")
+        playing = "Pausar" in raw(page, "#btn-play") or "Pause" in raw(page, "#btn-play")
         page.click("#btn-play")
         check(playing, "não começou a tocar")
 
-    @step(P, "Alerta e detalhes abrem")
+    @step(P, "Erros na própria tela e detalhes pelo menu")
     def _():
-        page.locator(".bar-right .round").first.click()
-        page.wait_for_selector("dialog[open]")
-        sheet_close(page)
-        page.locator(".take-dock .round").first.click()
+        check(page.locator("[data-testid=take] .cap").count() >= 1, "sem a lista de erros")
+        page.click("#btn-more")
+        menu_pick(page, "Detalhes")
         page.wait_for_selector("dialog[open] .info-list")
         sheet_close(page)
 
     @step(P, "Gravação curta demais é descartada")
     def _():
-        page.locator(".take-dock .round").last.click()  # + grava outra
+        page.click("#btn-new-take")  # + grava outra
         page.wait_for_selector("#btn-record:not([disabled])", timeout=20000)
         page.wait_for_timeout(1500)
         page.click("#btn-record")
@@ -273,33 +281,32 @@ def part_tuner(p) -> None:
         if page.locator("#btn-quick").count() == 0:
             back(page)
         page.wait_for_selector("[data-testid=library-grid] .card")
-        page.locator(".card .icon-btn").first.click()
+        page.locator(".card .lrow-more").first.click()
         menu_pick(page, "Renomear")
         page.fill("dialog[open] input.field", "Lá de teste")
         page.locator("dialog[open] button[type=submit]").click()
         page.wait_for_timeout(500)
-        title = text(page, ".card h3")
-        check(title == "Lá de teste", f"título: {title}")
+        name = text(page, ".card .lrow-main .k")
+        check(name == "Lá de teste", f"título: {name}")
 
     @step(P, "Busca acha e não acha")
     def _():
-        page.locator(".bar-right .round").first.click()
-        page.fill(".search-input", "teste")
+        page.fill("#lib-q", "teste")
         page.wait_for_timeout(300)
         found = page.locator("[data-testid=library-grid] .card").count()
-        page.fill(".search-input", "zzz")
+        page.fill("#lib-q", "zzz")
         page.wait_for_timeout(300)
         empty = page.locator(".empty").count()
-        page.locator(".bar-right .round").first.click()
+        page.fill("#lib-q", "")
         check(found == 1 and empty == 1, f"achou {found}, vazio {empty}")
 
     @step(P, "Ordenar por nome marca a opção")
     def _():
-        page.locator(".bar-right .round").last.click()
+        page.click("#btn-sort")
         menu_pick(page, "Por nome")
-        page.locator(".bar-right .round").last.click()
+        page.click("#btn-sort")
         page.wait_for_timeout(300)
-        checked = page.locator("[role=menuitem]", has_text="Por nome").locator(".check").count()
+        checked = page.locator("[role=menuitem].mk", has_text="Por nome").count()
         page.keyboard.press("Escape")
         page.wait_for_timeout(300)
         check(checked == 1, "opção não marcada")
@@ -321,7 +328,7 @@ def part_tuner(p) -> None:
 
     @step(P, "Apagar a gravação pelo menu do card")
     def _():
-        page.locator(".card .icon-btn").first.click()
+        page.locator(".card .lrow-more").first.click()
         menu_pick(page, "Apagar")
         page.locator("dialog[open] .pill.danger").click()
         page.wait_for_timeout(600)
@@ -333,10 +340,10 @@ def part_tuner(p) -> None:
     @step(P, "Em inglês, os textos mudam")
     def _():
         b2, pg = open_browser(p, A3_WAV, locale="en-US")
-        h1 = text(pg, ".bar h1")
+        label = raw(pg, "#btn-quick")
         b2.close()
-        check(h1 == "All Recordings", f"título: {h1}")
-        return h1
+        check(label == "Quick Record", f"botão: {label}")
+        return label
 
 
 def part_reference(p) -> None:
@@ -358,25 +365,25 @@ def part_reference(p) -> None:
         page.fill("dialog[open] input.field", "Escala gravada")
         page.locator("dialog[open] .ref-row").nth(0).click()
         page.wait_for_selector("#btn-record")
-        title = text(page, ".bar h1")
-        check("Gravando a referência" in title, f"título do gravador: {title}")
+        heading = title(page)
+        check("Gravando a referência" in heading, f"título do gravador: {heading}")
         record(page, 7)
         page.wait_for_selector("[data-testid=reference]", timeout=15000)
         page.wait_for_timeout(800)
-        info = text(page, "[data-testid=reference] .panel-head p")
+        info = text(page, "[data-testid=reference] .meta")
         snap(page, "11-projeto-referencia-gravada")
-        check("Gravada no app" in info and "notas" in info, f"referência: {info}")
+        check("gravada no app" in info.lower() and "notas" in info, f"referência: {info}")
         return info
 
     @step(P, "Take igual à referência acerta a maioria das notas")
     def _():
         page.click("#btn-take")
         page.wait_for_selector("#btn-record")
-        check("Take 1" in text(page, ".bar h1"), "título sem Take 1")
+        check("Take 1" in title(page), "título sem Take 1")
         record(page, 7)
         page.wait_for_selector("[data-testid=hits]", timeout=15000)
         page.wait_for_timeout(800)
-        heading = text(page, ".take-heading")
+        heading = text(page, "[data-testid=score]")
         hits = text(page, "[data-testid=hits]")
         snap(page, "12-take-igual")
         n = int(heading.split("%")[0])
@@ -385,13 +392,13 @@ def part_reference(p) -> None:
 
     @step(P, "+ na tela do take grava o Take 2 no mesmo projeto")
     def _():
-        page.locator(".take-dock .round").last.click()
+        page.click("#btn-new-take")
         page.wait_for_selector("#btn-record")
-        check("Take 2" in text(page, ".bar h1"), f"título: {text(page, '.bar h1')}")
+        check("Take 2" in title(page), f"título: {title(page)}")
         record(page, 7)
         page.wait_for_selector("[data-testid=hits]", timeout=15000)
         page.wait_for_timeout(600)
-        return text(page, ".take-heading")
+        return text(page, "[data-testid=score]")
 
     @step(P, "Projeto mostra a linha de progresso com os 2 takes")
     def _():
@@ -406,24 +413,25 @@ def part_reference(p) -> None:
     def _():
         page.locator(".progress-chart .dot").first.dispatch_event("click")
         page.wait_for_selector("[data-testid=hits]", timeout=8000)
-        title = text(page, ".bar h1")
+        heading = title(page)
         back(page)
-        check(title == "Take 1", f"abriu {title}")
+        check(heading == "Take 1", f"abriu {heading}")
 
     @step(P, "Biblioteca mostra o card do projeto com o melhor take")
     def _():
         back(page)
         page.wait_for_selector("[data-testid=project-grid] .card")
-        sub = text(page, ".project-card .card-text p")
+        sub = text(page, ".project-card .meta")
+        best = text(page, ".project-card .ln .v")
         snap(page, "14-biblioteca-com-projeto")
-        check("2 takes" in sub and "melhor" in sub, f"card: {sub}")
-        return sub
+        check("2 takes" in sub and best.endswith("%"), f"card: {sub} | {best}")
+        return f"{sub} | melhor {best}"
 
     @step(P, "Projeto continua lá depois de recarregar")
     def _():
         page.reload()
         page.wait_for_selector("[data-testid=project-grid] .card", timeout=10000)
-        page.locator(".project-card .cover").click()
+        page.locator(".project-card .lrow-main").click()
         page.wait_for_selector("[data-testid=progress] .progress-chart", timeout=8000)
         back(page)
 
@@ -447,15 +455,15 @@ def part_import(p) -> None:
         fc.value.set_files(REF_WAV)
         page.wait_for_selector("[data-testid=reference]", timeout=30000)
         page.wait_for_timeout(600)
-        info = text(page, "[data-testid=reference] .panel-head p")
-        name = text(page, ".bar h1")
+        info = text(page, "[data-testid=reference] .meta")
+        name = title(page)
         snap(page, "20-projeto-arquivo")
-        check(name == "Escala por arquivo" and "Arquivo" in info and "8 notas" in info, f"{name} | {info}")
+        check(name == "Escala por arquivo" and "arquivo" in info.lower() and "8 notas" in info, f"{name} | {info}")
         return info
 
     @step(P, "Sem takes, o projeto explica a linha de progresso")
     def _():
-        hint = text(page, "[data-testid=progress] .hint")
+        hint = text(page, "[data-testid=progress] .sum")
         check("Grave um take" in hint, hint)
 
     @step(P, "Take com Fá# no lugar de Fá: nota menor e o erro listado")
@@ -464,13 +472,11 @@ def part_import(p) -> None:
         record(page, 7)
         page.wait_for_selector("[data-testid=hits]", timeout=15000)
         page.wait_for_timeout(800)
-        heading = text(page, ".take-heading")
+        heading = text(page, "[data-testid=score]")
         snap(page, "21-take-com-erro")
-        page.locator(".bar-right .round").first.click()
-        page.wait_for_selector("dialog[open] .alerts li", timeout=5000)
-        errs = page.locator("dialog[open] .alerts li").all_inner_texts()
+        page.locator(".err-row").first.scroll_into_view_if_needed()
+        errs = page.locator(".err-row").all_inner_texts()
         snap(page, "22-erros-do-take")
-        sheet_close(page)
         n = int(heading.split("%")[0])
         joined = " | ".join(e.replace("\n", " ") for e in errs)
         check(n < 100 and any("F#4 no lugar de F4" in e for e in errs), f"{heading}; erros: {joined}")
@@ -511,17 +517,17 @@ def part_import(p) -> None:
         page.locator("dialog[open] button[type=submit]").click()
         page.wait_for_selector("[data-testid=reference]", timeout=30000)
         page.wait_for_timeout(500)
-        info = text(page, "[data-testid=reference] .panel-head p")
-        check("Link" in info and "8 notas" in info, info)
-        return f"{text(page, '.bar h1')} | {info}"
+        info = text(page, "[data-testid=reference] .meta")
+        check("link" in info.lower() and "8 notas" in info, info)
+        return f"{title(page)} | {info}"
 
     @step(P, "Ouvir a referência no projeto")
     def _():
-        page.locator("[data-testid=reference] .round").click()
+        page.locator("[data-testid=reference] .br").click()
         page.wait_for_timeout(800)
-        label = page.locator("[data-testid=reference] .round").get_attribute("aria-label") or ""
-        page.locator("[data-testid=reference] .round").click()
-        check("Parar" in label, f"botão: {label}")
+        label = raw(page, "[data-testid=reference] .br")
+        page.locator("[data-testid=reference] .br").click()
+        check("parar" in label.lower(), f"botão: {label}")
 
     @step(P, "Gravação solta vira projeto com Usar como referência")
     def _():
@@ -529,21 +535,21 @@ def part_import(p) -> None:
         page.click("#btn-quick")
         record(page, 4)
         page.wait_for_selector("[data-testid=take]", timeout=15000)
-        page.locator(".bar-right .round").last.click()
+        page.click("#btn-more")
         menu_pick(page, "Usar como referência")
         page.wait_for_selector("[data-testid=reference]", timeout=10000)
-        info = text(page, "[data-testid=reference] .panel-head p")
-        check("Gravada no app" in info, info)
-        return text(page, ".bar h1")
+        info = text(page, "[data-testid=reference] .meta")
+        check("gravada no app" in info.lower(), info)
+        return title(page)
 
     @step(P, "Renomear projeto pelo menu")
     def _():
-        page.locator(".bar-right .round").last.click()
+        page.click("#btn-more")
         menu_pick(page, "Renomear projeto")
         page.fill("dialog[open] input.field", "Projeto renomeado")
         page.locator("dialog[open] button[type=submit]").click()
         page.wait_for_timeout(500)
-        check(text(page, ".bar h1") == "Projeto renomeado", text(page, ".bar h1"))
+        check(title(page) == "Projeto renomeado", title(page))
 
     @step(P, "Trocar referência por outra: a antiga volta para a biblioteca")
     def _():
@@ -554,9 +560,9 @@ def part_import(p) -> None:
         page.wait_for_selector("[data-testid=take]", timeout=15000)
         back(page)
         loose_before = page.locator("[data-testid=library-grid] .card").count()
-        page.locator(".project-card", has_text="Projeto renomeado").locator(".cover").click()
+        page.locator(".project-card", has_text="Projeto renomeado").locator(".lrow-main").click()
         page.wait_for_selector("[data-testid=reference]")
-        page.locator(".bar-right .round").last.click()
+        page.click("#btn-more")
         menu_pick(page, "Trocar referência")
         page.locator("dialog[open] .ref-row").nth(1).click()
         page.wait_for_selector("dialog[open] .ref-row")
@@ -570,7 +576,7 @@ def part_import(p) -> None:
     @step(P, "Projeto em tela larga: painéis e takes lado a lado")
     def _():
         page.set_viewport_size({"width": 1280, "height": 800})
-        page.locator(".project-card", has_text="Escala por arquivo").locator(".cover").click()
+        page.locator(".project-card", has_text="Escala por arquivo").locator(".lrow-main").click()
         page.wait_for_selector("[data-testid=reference]")
         page.wait_for_timeout(500)
         cols = page.evaluate("getComputedStyle(document.querySelector('.project-cols')).gridTemplateColumns.split(' ').length")
@@ -583,7 +589,7 @@ def part_import(p) -> None:
     @step(P, "Apagar projeto apaga a referência e os takes")
     def _():
         before = page.locator(".project-card").count()
-        page.locator(".project-card", has_text="Escala por arquivo").locator(".icon-btn").click()
+        page.locator(".project-card", has_text="Escala por arquivo").locator(".lrow-more").click()
         menu_pick(page, "Apagar projeto")
         page.locator("dialog[open] .pill.danger").click()
         page.wait_for_timeout(600)
