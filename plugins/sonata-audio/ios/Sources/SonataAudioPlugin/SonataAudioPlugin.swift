@@ -11,10 +11,16 @@ public class SonataAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "checkPermissions", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "requestPermissions", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "startTuner", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "stopTuner", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "stopTuner", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "startRecording", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stopRecording", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "cancelRecording", returnType: CAPPluginReturnPromise)
     ]
 
     private var engine: TunerEngine?
+    private var recordingId: String?
+    /// Gravação fechada porque o áudio parou sozinho; stopRecording a devolve.
+    private var finished: [String: Any]?
     private var observers: [NSObjectProtocol] = []
 
     override public func load() {
@@ -93,6 +99,7 @@ public class SonataAudioPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     private func start(_ call: CAPPluginCall) {
+        closeRecording(reason: "restart")
         engine?.stop()
         engine = nil
 
@@ -153,12 +160,105 @@ public class SonataAudioPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func stopTuner(_ call: CAPPluginCall) {
-        stopEngine(reason: "stopped")
-        call.resolve()
+        DispatchQueue.main.async {
+            self.stopEngine(reason: "stopped")
+            call.resolve()
+        }
+    }
+
+    // MARK: - Gravação
+
+    /// Mesmo lugar que o Directory.Data do plugin Filesystem (Documents no iOS).
+    private func recordingsDir() throws -> URL {
+        let docs = try FileManager.default.url(for: .documentDirectory, in: .userDomainMask,
+                                               appropriateFor: nil, create: true)
+        return docs.appendingPathComponent("recordings", isDirectory: true)
+    }
+
+    private static func validId(_ id: String) -> Bool {
+        return !id.isEmpty && id.count <= 64 && id.unicodeScalars.allSatisfy {
+            ($0.isASCII && CharacterSet.alphanumerics.contains($0)) || $0 == "-" || $0 == "_"
+        }
+    }
+
+    private func describe(_ r: TunerEngine.Recording, id: String, reason: String) -> [String: Any] {
+        return [
+            "id": id,
+            "durationMs": Double(r.frames) * 1000 / Double(max(1, r.sampleRate)),
+            "sampleRate": r.sampleRate,
+            "bytes": Double(r.bytes),
+            "path": "recordings/\(r.url.lastPathComponent)",
+            "uri": r.url.absoluteString,
+            "droppedFrames": Double(r.droppedFrames),
+            "reason": reason
+        ]
+    }
+
+    @objc func startRecording(_ call: CAPPluginCall) {
+        guard let id = call.getString("id"), SonataAudioPlugin.validId(id) else {
+            call.reject("id inválido: use letras, números, - e _", "BAD_ID")
+            return
+        }
+        DispatchQueue.main.async {
+            guard let e = self.engine else {
+                call.reject("Ligue o afinador antes de gravar", "NOT_RUNNING")
+                return
+            }
+            do {
+                let url = try self.recordingsDir().appendingPathComponent("\(id).wav")
+                let first = try e.startRecording(url: url)
+                self.recordingId = id
+                self.finished = nil
+                call.resolve([
+                    "id": id,
+                    "startT": Double(first) * 1000 / e.sampleRate,
+                    "sampleRate": e.sampleRate
+                ])
+            } catch {
+                call.reject("Não consegui começar a gravar: \(error.localizedDescription)", "RECORD_FAILED", error)
+            }
+        }
+    }
+
+    @objc func stopRecording(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if let id = self.recordingId, let e = self.engine, let rec = e.stopRecording() {
+                self.recordingId = nil
+                call.resolve(self.describe(rec, id: id, reason: "stopped"))
+            } else if let done = self.finished {
+                self.finished = nil
+                call.resolve(done)
+            } else {
+                call.reject("Não há gravação em andamento", "NOT_RECORDING")
+            }
+        }
+    }
+
+    @objc func cancelRecording(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            var url: URL?
+            if self.recordingId != nil, let rec = self.engine?.stopRecording() { url = rec.url }
+            if let done = self.finished, let s = done["uri"] as? String { url = URL(string: s) }
+            self.recordingId = nil
+            self.finished = nil
+            if let u = url { try? FileManager.default.removeItem(at: u) }
+            call.resolve()
+        }
+    }
+
+    /// Fecha uma gravação em andamento porque o áudio vai parar; stopRecording a devolve depois.
+    private func closeRecording(reason: String) {
+        guard let id = recordingId else { return }
+        recordingId = nil
+        if let rec = engine?.stopRecording() {
+            finished = describe(rec, id: id, reason: reason)
+        }
+        notifyListeners("recording", data: ["recording": false, "id": id, "reason": reason])
     }
 
     private func stopEngine(reason: String) {
         guard let e = engine else { return }
+        closeRecording(reason: reason)
         e.stop()
         engine = nil
         notifyListeners("state", data: ["running": false, "reason": reason])

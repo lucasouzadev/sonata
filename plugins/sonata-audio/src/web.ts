@@ -1,6 +1,15 @@
 import { WebPlugin } from '@capacitor/core';
 
-import type { MicPermissionStatus, PitchEvent, SonataAudioPlugin, TunerInfo, TunerOptions } from './definitions';
+import type {
+  MicPermissionStatus,
+  PitchEvent,
+  RecordingOptions,
+  RecordingResult,
+  RecordingStart,
+  SonataAudioPlugin,
+  TunerInfo,
+  TunerOptions,
+} from './definitions';
 
 type Stage = 'worklet' | 'script';
 
@@ -13,7 +22,19 @@ interface Cfg {
   maxHz?: number;
 }
 import { McLeodPitchDetector, defaultMinHz, DEFAULT_MAX_HZ, noteFromHz } from './mpm';
+import { encodeWav } from './wav';
 import { primeWebAudio, renewWebAudio } from './web-audio';
+
+interface WebRec {
+  id: string;
+  sampleRate: number;
+  startFrame: number;
+  chunks: Float32Array[];
+  frames: number;
+  viaWorklet: boolean;
+  onStart?: (frame: number) => void;
+  onStop?: () => void;
+}
 
 /**
  * Fallback web: getUserMedia + AudioWorklet (ScriptProcessor se o worklet não carregar).
@@ -31,6 +52,23 @@ class SonataCapture extends AudioWorkletProcessor {
     this.pos = 0;
     this.filled = 0;
     this.since = 0;
+    this.rec = null;
+    this.port.onmessage = (e) => {
+      const d = e.data;
+      if (d.type !== 'rec') return;
+      if (d.on) {
+        this.rec = { buf: new Float32Array(8192), n: 0 };
+        this.port.postMessage({ type: 'recstart', frame: currentFrame });
+      } else if (this.rec) {
+        const r = this.rec;
+        this.rec = null;
+        if (r.n > 0) {
+          const out = r.buf.slice(0, r.n);
+          this.port.postMessage({ type: 'pcm', samples: out }, [out.buffer]);
+        }
+        this.port.postMessage({ type: 'recstop' });
+      }
+    };
   }
   process(inputs) {
     this.blocks = (this.blocks || 0) + 1;
@@ -40,6 +78,18 @@ class SonataCapture extends AudioWorkletProcessor {
     const ch = inputs[0] && inputs[0][0];
     if (!ch) return true;
     const ring = this.ring;
+    const rec = this.rec;
+    if (rec) {
+      for (let i = 0; i < ch.length; i++) {
+        rec.buf[rec.n++] = ch[i];
+        if (rec.n === rec.buf.length) {
+          const full = rec.buf;
+          this.port.postMessage({ type: 'pcm', samples: full }, [full.buffer]);
+          rec.buf = new Float32Array(8192);
+          rec.n = 0;
+        }
+      }
+    }
     for (let i = 0; i < ch.length; i++) {
       ring[this.pos] = ch[i];
       this.pos = (this.pos + 1) % ring.length;
@@ -82,6 +132,9 @@ export class SonataAudioWeb extends WebPlugin implements SonataAudioPlugin {
   private stageWindows = 0;
   private healing = false;
   private watchdog: ReturnType<typeof setInterval> | null = null;
+  private rec: WebRec | null = null;
+  private finished: RecordingResult | null = null;
+  private scriptFrames = 0;
 
   async checkPermissions(): Promise<MicPermissionStatus> {
     try {
@@ -138,6 +191,8 @@ export class SonataAudioWeb extends WebPlugin implements SonataAudioPlugin {
   private async build(ctx: AudioContext, want: Stage): Promise<TunerInfo> {
     const cfg = this.cfg!;
     const stream = this.stream!;
+    // Trocar o grafo no meio de uma gravação quebraria o arquivo: fecha o que já foi gravado.
+    this.endRecording('error');
     this.disconnectGraph();
     if (this.ctx && this.ctx !== ctx) this.ctx.onstatechange = null;
     this.ctx = ctx;
@@ -208,10 +263,19 @@ export class SonataAudioWeb extends WebPlugin implements SonataAudioPlugin {
         processorOptions: { window, emitSamples },
       });
       wn.port.onmessage = (e: MessageEvent) => {
-        const d = e.data as { type: string; samples: Float32Array; endTime: number; frames: number; blocks: number; chans: number };
+        const d = e.data as { type: string; samples: Float32Array; endTime: number; frames: number; frame: number; blocks: number; chans: number };
         if (d.type === 'hb') {
           this.blocks = d.blocks;
           this.chans = d.chans;
+        } else if (d.type === 'pcm') {
+          if (this.rec) {
+            this.rec.chunks.push(d.samples);
+            this.rec.frames += d.samples.length;
+          }
+        } else if (d.type === 'recstart') {
+          this.rec?.onStart?.(d.frame);
+        } else if (d.type === 'recstop') {
+          this.rec?.onStop?.();
         } else onWindow(d.samples, d.endTime, d.frames);
       };
       node = wn;
@@ -231,6 +295,10 @@ export class SonataAudioWeb extends WebPlugin implements SonataAudioPlugin {
         this.blocks++;
         this.chans = e.inputBuffer.numberOfChannels;
         const ch = e.inputBuffer.getChannelData(0);
+        if (this.rec && !this.rec.viaWorklet) {
+          this.rec.chunks.push(new Float32Array(ch));
+          this.rec.frames += ch.length;
+        }
         for (let i = 0; i < ch.length; i++) {
           ring[pos] = ch[i];
           pos = (pos + 1) % ring.length;
@@ -238,6 +306,7 @@ export class SonataAudioWeb extends WebPlugin implements SonataAudioPlugin {
         filled = Math.min(ring.length, filled + ch.length);
         since += ch.length;
         total += ch.length;
+        this.scriptFrames = total;
         if (since >= emitSamples && filled >= window) {
           since = 0;
           const out = new Float32Array(window);
@@ -344,6 +413,84 @@ export class SonataAudioWeb extends WebPlugin implements SonataAudioPlugin {
     await Promise.race([ctx.resume().catch(() => undefined), new Promise((r) => setTimeout(r, 1000))]);
   }
 
+  // ---------------------------------------------------------------- gravação
+
+  async startRecording(options: RecordingOptions): Promise<RecordingStart> {
+    const ctx = this.ctx;
+    if (!ctx || !this.node || !this.cfg) throw new Error('Ligue o afinador antes de gravar.');
+    if (this.rec) throw new Error('Já está gravando.');
+    this.finished = null;
+    const viaWorklet = typeof AudioWorkletNode !== 'undefined' && this.node instanceof AudioWorkletNode;
+    const rec: WebRec = { id: options.id, sampleRate: ctx.sampleRate, startFrame: 0, chunks: [], frames: 0, viaWorklet };
+    this.rec = rec;
+    if (viaWorklet) {
+      const node = this.node as AudioWorkletNode;
+      rec.startFrame = await new Promise<number>((resolve) => {
+        const t = setTimeout(() => resolve(Math.round(ctx.currentTime * ctx.sampleRate)), 1000);
+        rec.onStart = (frame) => {
+          clearTimeout(t);
+          resolve(frame);
+        };
+        node.port.postMessage({ type: 'rec', on: true });
+      });
+    } else {
+      rec.startFrame = this.scriptFrames;
+    }
+    return { id: rec.id, startT: (rec.startFrame / rec.sampleRate) * 1000, sampleRate: rec.sampleRate };
+  }
+
+  async stopRecording(): Promise<RecordingResult> {
+    const rec = this.rec;
+    if (rec) {
+      if (rec.viaWorklet && this.node instanceof AudioWorkletNode) {
+        const node = this.node;
+        // Espera o worklet mandar o resto das amostras.
+        await new Promise<void>((resolve) => {
+          const t = setTimeout(resolve, 1000);
+          rec.onStop = () => {
+            clearTimeout(t);
+            resolve();
+          };
+          node.port.postMessage({ type: 'rec', on: false });
+        });
+      }
+      return this.finish(rec, 'stopped');
+    }
+    const done = this.finished;
+    this.finished = null;
+    if (done) return done;
+    throw new Error('Não há gravação em andamento.');
+  }
+
+  async cancelRecording(): Promise<void> {
+    if (this.rec?.viaWorklet && this.node instanceof AudioWorkletNode) this.node.port.postMessage({ type: 'rec', on: false });
+    this.rec = null;
+    this.finished = null;
+  }
+
+  private finish(rec: WebRec, reason: string): RecordingResult {
+    if (this.rec === rec) this.rec = null;
+    const blob = encodeWav(rec.chunks, rec.sampleRate);
+    return {
+      id: rec.id,
+      durationMs: (rec.frames / rec.sampleRate) * 1000,
+      sampleRate: rec.sampleRate,
+      bytes: blob.size,
+      blob,
+      droppedFrames: 0,
+      reason,
+    };
+  }
+
+  /** O áudio parou sem stopRecording: guarda o que já foi gravado e avisa. */
+  private endRecording(reason: string): void {
+    const rec = this.rec;
+    if (!rec) return;
+    if (rec.viaWorklet && this.node instanceof AudioWorkletNode) this.node.port.postMessage({ type: 'rec', on: false });
+    this.finished = this.finish(rec, reason);
+    this.notifyListeners('recording', { recording: false, id: rec.id, reason });
+  }
+
   async stopTuner(): Promise<void> {
     await this.teardown(true);
   }
@@ -361,6 +508,7 @@ export class SonataAudioWeb extends WebPlugin implements SonataAudioPlugin {
 
   private async teardown(notify: boolean): Promise<void> {
     const wasRunning = this.ctx !== null;
+    this.endRecording('tuner-stopped');
     if (this.watchdog) clearInterval(this.watchdog);
     this.watchdog = null;
     this.disconnectGraph();

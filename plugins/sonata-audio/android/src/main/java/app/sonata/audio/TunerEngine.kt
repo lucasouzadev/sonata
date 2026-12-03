@@ -8,6 +8,8 @@ import android.media.AudioRecord
 import android.media.AudioTimestamp
 import android.media.MediaRecorder
 import android.os.Process
+import java.io.File
+import java.util.concurrent.LinkedBlockingQueue
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -51,14 +53,45 @@ class TunerEngine(
         val procMs: Double,
     )
 
+    data class Recording(
+        val file: File,
+        val sampleRate: Int,
+        val frames: Long,
+        val bytes: Long,
+        val droppedFrames: Long,
+    )
+
+    /** Gravação em andamento: a captura entrega cópias dos blocos e uma thread própria escreve. */
+    private class Recorder(file: File, sampleRate: Int) {
+        val writer = WavFileWriter(file, sampleRate)
+        val queue = LinkedBlockingQueue<FloatArray>()
+        @Volatile var failed = 0L
+        val thread = Thread({
+            while (true) {
+                val c = queue.take()
+                if (c.isEmpty()) break
+                try {
+                    writer.write(c)
+                } catch (e: Exception) {
+                    failed += c.size
+                }
+            }
+        }, "SonataAudioWriter")
+    }
+
     @Volatile private var running = false
     private var thread: Thread? = null
     private var record: AudioRecord? = null
+    @Volatile private var recorder: Recorder? = null
+    @Volatile private var framesShared = 0L
+    var sampleRate = 0
+        private set
 
     @SuppressLint("MissingPermission") // a permissão é conferida no plugin antes de chegar aqui
     fun start(): Info {
         val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val sampleRate = am.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull() ?: 48000
+        this.sampleRate = sampleRate
 
         // Fonte sem processamento (sem AGC/supressão de ruído) quando o aparelho tem.
         val unprocessed = am.getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
@@ -127,12 +160,14 @@ class TunerEngine(
                     onError("AudioRecord.read devolveu $n")
                     break
                 }
+                recorder?.queue?.offer(chunk.copyOf(n))
                 for (i in 0 until n) {
                     ring[writePos] = chunk[i]
                     writePos = (writePos + 1) % ring.size
                 }
                 filled = minOf(ring.size, filled + n)
                 framesRead += n
+                framesShared = framesRead
                 sinceEmit += n
                 if (sinceEmit < emitSamples || filled < window) continue
                 sinceEmit = 0
@@ -176,6 +211,33 @@ class TunerEngine(
         } catch (e: Exception) {
             onError(e.message ?: e.toString())
         }
+    }
+
+    val isRecording: Boolean get() = recorder != null
+
+    /** Começa a gravar em `file`. Devolve a primeira amostra gravada, no relógio do `tMs`. */
+    @Synchronized
+    fun startRecording(file: File): Long {
+        check(recorder == null) { "Já está gravando" }
+        val r = Recorder(file, sampleRate)
+        r.thread.start()
+        val first = framesShared
+        recorder = r
+        return first
+    }
+
+    /** Escreve o que falta e fecha o arquivo. null se não estava gravando. */
+    @Synchronized
+    fun stopRecording(): Recording? {
+        val r = recorder ?: return null
+        recorder = null
+        r.queue.put(FloatArray(0))
+        try {
+            r.thread.join(3000)
+        } catch (_: InterruptedException) {
+        }
+        r.writer.finish()
+        return Recording(r.writer.file, r.writer.sampleRate, r.writer.frames, r.writer.bytes, r.failed)
     }
 
     fun stop() {

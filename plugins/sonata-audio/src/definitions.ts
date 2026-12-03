@@ -12,7 +12,21 @@ export interface SonataAudioPlugin {
   startTuner(options?: TunerOptions): Promise<TunerInfo>;
   stopTuner(): Promise<void>;
 
+  /**
+   * Começa a gravar o microfone num WAV (PCM 16 bits, mono, na taxa do aparelho).
+   * O afinador precisa estar ligado e segue emitindo eventos `pitch` durante a gravação.
+   * Nativo: o arquivo fica em `recordings/{id}.wav` no diretório de dados do app
+   * (o mesmo `Directory.Data` do plugin Filesystem). Web: o WAV volta como Blob.
+   */
+  startRecording(options: RecordingOptions): Promise<RecordingStart>;
+  /** Fecha o arquivo e devolve o resultado. Se o áudio parou sozinho (segundo plano, ligação), devolve o que foi gravado até ali. */
+  stopRecording(): Promise<RecordingResult>;
+  /** Para e apaga o arquivo. */
+  cancelRecording(): Promise<void>;
+
   addListener(eventName: 'pitch', listenerFunc: (event: PitchEvent) => void): Promise<PluginListenerHandle>;
+  /** A gravação terminou sem stopRecording (o áudio parou). Chame stopRecording para pegar o resultado. */
+  addListener(eventName: 'recording', listenerFunc: (event: RecordingStateEvent) => void): Promise<PluginListenerHandle>;
   addListener(eventName: 'state', listenerFunc: (event: TunerStateEvent) => void): Promise<PluginListenerHandle>;
   /** Só na web: estado do AudioContext ('running', 'suspended', 'interrupted'...). */
   addListener(eventName: 'audio', listenerFunc: (event: AudioStateEvent) => void): Promise<PluginListenerHandle>;
@@ -93,4 +107,40 @@ export interface AudioStateEvent {
   detail?: string;
   /** Presente quando o áudio foi remontado (outro contexto ou outra técnica). */
   info?: TunerInfo;
+}
+
+export interface RecordingOptions {
+  /** Identificador do arquivo: só letras, números, '-' e '_'. */
+  id: string;
+}
+
+export interface RecordingStart {
+  id: string;
+  /** Instante do começo da gravação no mesmo relógio do `t` dos eventos `pitch`, em ms. */
+  startT: number;
+  sampleRate: number;
+}
+
+export interface RecordingResult {
+  id: string;
+  durationMs: number;
+  sampleRate: number;
+  /** Tamanho do WAV em bytes. */
+  bytes: number;
+  /** Caminho relativo ao diretório de dados do app (nativo), ex.: recordings/abc.wav. */
+  path?: string;
+  /** Endereço file:// do WAV (nativo). Para tocar: Capacitor.convertFileSrc(uri). */
+  uri?: string;
+  /** O WAV em si (só web). */
+  blob?: Blob;
+  /** Amostras perdidas (o gravador não acompanhou). Deve ser 0. */
+  droppedFrames: number;
+  /** Por que terminou: 'stopped' (pedido), 'background', 'interruption', 'error', 'tuner-stopped'. */
+  reason: string;
+}
+
+export interface RecordingStateEvent {
+  recording: boolean;
+  id: string;
+  reason?: string;
 }

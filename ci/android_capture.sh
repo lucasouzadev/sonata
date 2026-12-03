@@ -25,19 +25,17 @@ tap() {
 find_xy() {
   python3 -I - "$OUT/ui.xml" "$1" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
-label = sys.argv[2].casefold()
-seen = []
-for n in ET.parse(sys.argv[1]).iter("node"):
-    name = (n.get("text") or n.get("content-desc") or "").strip()
-    if name:
-        seen.append(name)
-    if label in name.casefold():
-        a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds", "")))
-        print((a + c) // 2, (b + d) // 2)
-        break
-else:
-    print("rótulos na tela: " + " | ".join(seen[:40]), file=sys.stderr)
-    sys.exit(1)
+labels = [l.casefold() for l in sys.argv[2].split("|")]
+nodes = [(n, (n.get("text") or n.get("content-desc") or "").strip()) for n in ET.parse(sys.argv[1]).iter("node")]
+# Primeiro o nome exato, depois o nome que contém o rótulo.
+for match in (lambda name, l: name == l, lambda name, l: l in name):
+    for n, name in nodes:
+        if name and any(match(name.casefold(), l) for l in labels):
+            a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds", "")))
+            print((a + c) // 2, (b + d) // 2)
+            sys.exit(0)
+print("rótulos na tela: " + " | ".join(name for _, name in nodes if name)[:1500], file=sys.stderr)
+sys.exit(1)
 PY
 }
 
@@ -46,18 +44,22 @@ adb shell pm grant "$APP" android.permission.RECORD_AUDIO || true
 adb logcat -c || true
 adb shell am start -W -n "$APP/.MainActivity"
 sleep 15
-shot 1-inicio
+shot 1-biblioteca
 
-if tap "Iniciar"; then sleep 8; fi
-shot 2-afinando
+if tap "Quick Record|Gravação rápida"; then sleep 8; fi
+shot 2-roda
 
-if tap "Latência"; then sleep 2; shot 3-latencia; tap "Fechar" || true; sleep 1; fi
-if tap "Ajustes"; then sleep 2; shot 4-ajustes; fi
+if tap "Record|Gravar"; then
+  sleep 5; shot 3-gravando
+  tap "Stop|Parar" || true; sleep 4; shot 4-gravacao-aberta
+  tap "Back|Voltar" || true; sleep 3; shot 5-biblioteca
+fi
+if tap "Quick Record|Gravação rápida"; then sleep 4; tap "Settings|Ajustes" && sleep 2 && shot 6-ajustes; fi
 
 adb logcat -d > "$OUT/logcat.txt" || true
 rm -f "$OUT/ui.xml"
 {
   echo "## Capturas no emulador Android"
   echo "- Imagens no artefato **sonata-android-capturas**: $(cd "$OUT" && echo ./*.png)"
-  echo "- O emulador não tem microfone de verdade, então o afinador não mostra nota."
+  echo "- O emulador não tem microfone de verdade, então a roda não acende nenhuma nota e a gravação sai em silêncio."
 } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"

@@ -1,8 +1,9 @@
 """
 Teste de fumaça da tela web no Chrome sem janela, com um microfone falso.
 
-Gera um Lá 3 desafinado (+8 cents), serve o build (dist/) com o Vite, abre o
-afinador, toca em Iniciar e confere a nota detectada. Salva capturas de tela e
+Gera um Lá 3 desafinado (+8 cents), serve o build (dist/) com o Vite, abre a
+Gravação rápida, confere a nota detectada, grava 4 s, confere a gravação
+na biblioteca (inclusive depois de recarregar). Salva capturas de tela e
 escreve um resumo para o GitHub Actions.
 
 Uso: python3 ci/web_smoke.py <pasta de saída>
@@ -74,6 +75,8 @@ server = subprocess.Popen(
 )
 ok = False
 result = None
+readout = top_note = ""
+cards = cards_after_reload = 0
 try:
     wait_port(PORT)
     with sync_playwright() as p:
@@ -91,22 +94,26 @@ try:
         page.on("console", lambda m: logs.append(m.text))
         page.on("pageerror", lambda e: logs.append(f"ERRO {e}"))
         page.goto(f"http://127.0.0.1:{PORT}/")
-        page.screenshot(path=f"{OUT}/1-inicio.png")
+        page.wait_for_selector("#btn-quick")
+        page.wait_for_timeout(800)
+        page.screenshot(path=f"{OUT}/1-biblioteca-vazia.png")
 
-        page.click("#btn-start")
+        # Gravação rápida: abre a roda com o afinador ligado.
+        page.click("#btn-quick")
         # Espera os eventos começarem (o plano B do worklet pode levar uns 3 s).
         deadline = time.time() + 30
         while time.time() < deadline:
             q = page.inner_text("#quick")
-            if "ev/s" in q and not q.startswith("0 "):
+            if "ev/s" in q and not q.split("·")[-1].strip().startswith("0 "):
                 break
             page.wait_for_timeout(500)
-        page.wait_for_timeout(5000)
-        page.screenshot(path=f"{OUT}/2-afinando.png")
+        page.wait_for_timeout(4000)
+        readout = page.inner_text("[data-testid=readout]")
+        page.screenshot(path=f"{OUT}/2-roda-afinando.png")
 
-        page.click("#btn-latency")
-        page.wait_for_timeout(600)
-        page.screenshot(path=f"{OUT}/3-latencia.png")
+        page.click("#btn-settings")
+        page.wait_for_timeout(800)
+        page.screenshot(path=f"{OUT}/3-ajustes-latencia.png")
         result = page.evaluate(
             """() => new Promise((resolve) => {
                 const orig = console.log;
@@ -114,14 +121,33 @@ try:
                 document.querySelector('#btn-copy').click();
             })"""
         )
-        page.click("#sheet-latency [data-close]")
-        page.click("#btn-settings")
-        page.wait_for_timeout(500)
-        page.screenshot(path=f"{OUT}/4-ajustes.png")
-        page.keyboard.press("Escape")
+        page.click("#sheet-settings [data-close]")
+        page.wait_for_timeout(400)
+
+        # Grava uns 4 segundos e para: deve abrir a gravação com a nota mais tocada.
+        page.click("#btn-record")
+        page.wait_for_timeout(4200)
+        page.screenshot(path=f"{OUT}/4-gravando.png")
+        page.click("#btn-record")
+        page.wait_for_selector("[data-testid=take]", timeout=15000)
+        page.wait_for_timeout(1200)
+        top_note = page.inner_text("[data-testid=top-note]").strip()
+        page.screenshot(path=f"{OUT}/5-gravacao-aberta.png")
+
+        page.click(".bar .round >> nth=0")
+        page.wait_for_selector("[data-testid=library-grid]", timeout=10000)
+        page.wait_for_timeout(600)
+        cards = page.locator(".card").count()
+        page.screenshot(path=f"{OUT}/6-biblioteca.png")
+
+        # A gravação continua lá depois de recarregar (IndexedDB).
+        page.reload()
+        page.wait_for_selector("[data-testid=library-grid]", timeout=10000)
+        cards_after_reload = page.locator(".card").count()
+
         page.set_viewport_size({"width": 1280, "height": 800})
         page.wait_for_timeout(500)
-        page.screenshot(path=f"{OUT}/5-desktop.png")
+        page.screenshot(path=f"{OUT}/7-desktop.png")
         browser.close()
 
     with open(f"{OUT}/resultado.json", "w", encoding="utf-8") as f:
@@ -132,7 +158,9 @@ try:
     data = json.loads(result or "{}")
     lp = data.get("lastPitch") or {}
     note, cents = lp.get("note"), lp.get("cents")
-    ok = note == EXPECT_NOTE and cents is not None and abs(cents - EXPECT_CENTS) <= 2
+    tuned = note == EXPECT_NOTE and cents is not None and abs(cents - EXPECT_CENTS) <= 2
+    recorded = top_note == EXPECT_NOTE and cards == 1 and cards_after_reload == 1
+    ok = tuned and recorded
 
     def ms(key: str) -> str:
         v = (data.get(key) or {}).get("p50")
@@ -141,7 +169,8 @@ try:
     info = data.get("info") or {}
     summary("## Afinador na web (Chrome sem janela, microfone falso)")
     summary(f"- Som tocado: **{EXPECT_NOTE} {EXPECT_CENTS:+.0f} cents** ({FREQ:.1f} Hz)")
-    summary(f"- Detectado: **{note or 'nada'} {'' if cents is None else f'{cents:+.1f} cents'}** {'✅' if ok else '❌'}")
+    summary(f"- Detectado: **{note or 'nada'} {'' if cents is None else f'{cents:+.1f} cents'}** {'✅' if tuned else '❌'} (roda mostrou: {readout or 'nada'})")
+    summary(f"- Gravação de 4 s: nota mais tocada **{top_note or 'nada'}**, {cards} card na biblioteca, {cards_after_reload} depois de recarregar {'✅' if recorded else '❌'}")
     summary(f"- Captura: {info.get('source', '?')}, {info.get('sampleRate', '?')} Hz, janela {info.get('windowSize', '?')}")
     summary(f"- {data.get('eventsPerSecond', 0)} eventos/s, {data.get('fps', 0)} fps")
     summary("")

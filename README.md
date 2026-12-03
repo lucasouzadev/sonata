@@ -1,8 +1,24 @@
-# Sonata · prova de conceito do afinador
+# Sonata
 
-Um app Capacitor mínimo para responder uma pergunta: **o caminho microfone → plugin nativo → tela web é rápido e estável o bastante para um afinador?**
+Afinador que grava. App Capacitor: a tela é web (Svelte 5 + TypeScript), a captura de áudio é um plugin nativo.
 
-- A tela (dial do afinador e painel de latência) é web: TypeScript + Canvas 2D, sem framework.
+## Telas (seguem a UI de referência)
+
+1. **Biblioteca (tela inicial):** avatar, título, busca e menu de ordem no topo; abas Gravações/Pastas em pílula; grade com capa de pasta colorida e disco; **Gravação rápida** em pílula preta e botão + embaixo. Pastas e projetos ainda não existem (a aba e o + avisam).
+2. **Gravação:** voltar, título com o Lá de referência, alerta de erros de afinação e ajustes; pílulas de tom, escala e instrumento (o instrumento escolhe a janela de análise: baixo usa 4096); a roda cromática com as 12 notas em volta do centro com a onda do microfone; **o afinador mora na roda**: a nota tocada acende verde (até 15 cents), amarela (até 35) ou vermelha, e o desvio aparece embaixo da onda. FX (ainda sem efeitos), aba Áudio (MIDI e Acordes escondidos até a v2), microfone, nota de referência no alto-falante e **Gravar**. Espaço grava/para, Esc volta.
+3. **Gravação aberta:** voltar, título, alerta com os trechos fora do tom (toque para pular até eles), menu (renomear, apagar); card com as notas no tempo coloridas pela afinação e as estatísticas; barra com detalhes, Tocar, Parar e + (gravar outra).
+
+## Onde as gravações ficam
+
+- **App (iOS/Android):** o plugin escreve o WAV (PCM 16 bits, mono) em `recordings/{id}.wav` no diretório de dados do app (`Directory.Data` do plugin Filesystem: Documents no iOS, `filesDir` no Android). Ao lado ficam `recordings/index.json` (a lista) e `recordings/{id}.pitch.json` (a trilha de notas, montada a partir dos eventos `pitch` durante a gravação). Nada sai do aparelho.
+- **Navegador:** tudo no IndexedDB, com pedido de armazenamento persistente. O Safari pode apagar dados de sites sem uso por 7 dias; no app instalado isso não acontece.
+- O SQLite do doc de arquitetura entra quando houver projetos e análises para consultar.
+- Se o app sai da tela ou o sistema interrompe o áudio no meio de uma gravação, o arquivo é fechado e guardado até ali.
+
+## Prova de conceito do afinador (histórico)
+
+A primeira versão respondia uma pergunta: **o caminho microfone → plugin nativo → tela web é rápido e estável o bastante para um afinador?** O painel de latência continua em Ajustes, na tela de gravação.
+
 - A captura e a detecção de nota ficam num plugin local, `sonata-audio`, com a mesma interface em três versões:
   - **iOS (Swift):** `AVAudioEngine` com `AVAudioSinkNode`, sessão em modo `.measurement`, buffer de I/O pedido de 5 ms.
   - **Android (Kotlin):** `AudioRecord` em float, fonte `UNPROCESSED` quando o aparelho tem (senão `VOICE_RECOGNITION`), thread com prioridade de áudio.
@@ -87,7 +103,7 @@ Se você apagar e recriar as pastas `ios/` ou `android/` (`npx cap add`), essas 
 
 ### O que a tela mostra
 
-Toque no relógio no canto superior direito. O painel mostra mediana (p50) e pior caso típico (p95) dos últimos 300 eventos:
+Na tela de gravação, toque em Ajustes (canto superior direito) e role até Latência. O painel mostra mediana (p50) e pior caso típico (p95) dos últimos 300 eventos:
 
 | Linha | O que é |
 | --- | --- |
@@ -161,7 +177,7 @@ Não testado:
 
 ```text
 sonata-poc/
-├── index.html, src/            tela web: main.ts, dial.ts (Canvas), stats.ts, style.css
+├── index.html, src/            tela web: App.svelte, components/ (telas e peças), lib/ (afinador, biblioteca, textos pt/en), style.css
 ├── plugins/sonata-audio/       o plugin local
 │   ├── src/                    interface TS (definitions.ts), MPM de referência (mpm.ts), versão web (web.ts)
 │   ├── ios/Sources/            Swift: SonataAudioPlugin, TunerEngine, PitchDetector
@@ -178,7 +194,9 @@ startTuner({ a4Hz, windowSize: 2048 | 4096, emitIntervalMs, minConfidence, ioBuf
 stopTuner(): Promise<void>
 addListener('pitch', (e: PitchEvent) => void)   // hz, note, octave, cents, confidence, rms + carimbos de tempo
 addListener('state', (e: TunerStateEvent) => void) // ligou, parou, foi para segundo plano, interrupção, erro
+startRecording({ id }) / stopRecording() / cancelRecording()   // WAV no aparelho (web: Blob)
+addListener('recording', (e: RecordingStateEvent) => void)      // a gravação parou sozinha
 checkPermissions() / requestPermissions()
 ```
 
-O afinador para sozinho quando o app vai para segundo plano ou quando o sistema interrompe o áudio (ligação, alarme). Toque em **Iniciar** de novo.
+O afinador para sozinho quando o app vai para segundo plano ou quando o sistema interrompe o áudio (ligação, alarme). Toque no microfone ou em **Gravar** de novo.

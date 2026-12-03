@@ -1,0 +1,201 @@
+<script lang="ts">
+  /** Uma gravação aberta (segunda tela da referência): card grande com as notas e a barra de tocar embaixo. */
+  import { app, toast } from '../lib/app.svelte';
+  import { bytes, dateTime, duration } from '../lib/format';
+  import { t } from '../lib/i18n';
+  import { library, type Recording } from '../lib/library';
+  import { NOTE_NAMES, TUNE_COLORS, tuneClass } from '../lib/music';
+  import { centsOff, noteName, type PitchTrack } from '../lib/pitch';
+  import Icon from './Icon.svelte';
+  import Menu, { type MenuItem } from './Menu.svelte';
+  import PitchChart from './PitchChart.svelte';
+  import Sheet from './Sheet.svelte';
+
+  let { rec, onback, onnew }: { rec: Recording; onback: () => void; onnew: () => void } = $props();
+
+  let url = $state<string | null>(null);
+  let track = $state.raw<PitchTrack | null>(null);
+  let audio = $state<HTMLAudioElement>();
+  let playing = $state(false);
+  let pos = $state(0);
+  let menu = $state<{ anchor: HTMLElement; items: MenuItem[] } | null>(null);
+  let alertsOpen = $state(false);
+  let infoOpen = $state(false);
+  let moreBtn: HTMLButtonElement;
+
+  $effect(() => {
+    const id = rec.id;
+    let alive = true;
+    url = null;
+    track = null;
+    library
+      .audioUrl(id)
+      .then((u) => alive && (url = u))
+      .catch(() => alive && toast(t('audioMissing')));
+    void library.pitch(id).then((p) => alive && (track = p));
+    return () => {
+      alive = false;
+    };
+  });
+
+  $effect(() => {
+    if (!playing) return;
+    let raf = 0;
+    const loop = () => {
+      if (audio) pos = audio.currentTime * 1000;
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  });
+
+  function play() {
+    if (!audio) return;
+    if (playing) audio.pause();
+    else void audio.play().catch((e) => toast(String(e)));
+  }
+
+  function stop() {
+    if (!audio) return;
+    audio.pause();
+    audio.currentTime = 0;
+    pos = 0;
+  }
+
+  function seek(ms: number) {
+    pos = ms;
+    if (audio) audio.currentTime = ms / 1000;
+  }
+
+  /** Trechos fora do tom (mais de 35 cents por pelo menos ~150 ms), para o alerta. */
+  const errors = $derived.by(() => {
+    if (!track) return [];
+    const out: { t: number; note: string; cents: number }[] = [];
+    let runStart = -1;
+    let worst = 0;
+    let note = 0;
+    for (let i = 0; i <= track.m.length; i++) {
+      const m = i < track.m.length ? track.m[i] : null;
+      const c = m === null ? 0 : centsOff(m);
+      const off = m !== null && Math.abs(c) > 35;
+      if (off && runStart < 0) {
+        runStart = i;
+        worst = c;
+        note = Math.round(m!);
+      } else if (off && Math.abs(c) > Math.abs(worst)) worst = c;
+      if (!off && runStart >= 0) {
+        if (track.t[i - 1] - track.t[runStart] >= 150) out.push({ t: track.t[runStart], note: noteName(note), cents: Math.round(worst) });
+        runStart = -1;
+      }
+    }
+    return out.slice(0, 50);
+  });
+
+  const s = $derived(rec.stats);
+  const range = $derived(s && s.low !== null && s.high !== null ? `${noteName(s.low)}–${noteName(s.high)}` : '—');
+  const heading = $derived(s && s.voiced ? `${s.pctInTune}% ${t('inTune').toLowerCase()}` : t('noNotes'));
+  const color = $derived(s && s.voiced ? TUNE_COLORS[tuneClass(s.avgAbsCents)] : '#8f9bb3');
+</script>
+
+<header class="bar">
+  <button class="round" aria-label={t('back')} onclick={onback}><Icon name="back" /></button>
+  <div class="title">
+    <h1>{rec.title}</h1>
+    <p>{dateTime(rec.createdAt)} · {duration(rec.durationMs)}</p>
+  </div>
+  <div class="bar-right">
+    <button class="round" aria-label={t('alerts')} onclick={() => (alertsOpen = true)}>
+      <Icon name="alert" />
+      {#if errors.length}<span class="badge" aria-hidden="true"></span>{/if}
+    </button>
+    <button
+      class="round"
+      bind:this={moreBtn}
+      aria-label={t('more')}
+      onclick={() =>
+        (menu = {
+          anchor: moreBtn,
+          items: [
+            { label: t('renameAction'), onselect: () => (app.renaming = rec.id) },
+            { label: t('delete'), danger: true, onselect: () => (app.deleting = rec.id) },
+          ],
+        })}><Icon name="more" /></button
+    >
+  </div>
+</header>
+
+<main class="scroll take-main">
+  <section class="take" style="--tint:{color}" data-testid="take">
+    <h2 class="take-heading">{heading}</h2>
+    {#if track && track.t.length}
+      <PitchChart {track} durationMs={rec.durationMs} posMs={pos} onseek={seek} />
+    {:else}
+      <div class="pitch-chart placeholder" aria-hidden="true"><Icon name="wave" size={48} /></div>
+    {/if}
+    <dl class="stats">
+      <div><dt>{t('topNote')}</dt><dd data-testid="top-note">{s?.topNote ?? '—'}</dd></div>
+      <div><dt>{t('avgCents')}</dt><dd>{s && s.voiced ? t('cents', { n: String(s.avgAbsCents).replace('.', ',') }) : '—'}</dd></div>
+      <div><dt>{t('range')}</dt><dd>{range}</dd></div>
+    </dl>
+    <p class="take-caption">{t('chartHint')}</p>
+  </section>
+</main>
+
+{#if url}
+  <audio
+    bind:this={audio}
+    src={url}
+    preload="auto"
+    onplay={() => (playing = true)}
+    onpause={() => (playing = false)}
+    onended={() => {
+      playing = false;
+      pos = rec.durationMs;
+    }}
+  ></audio>
+{/if}
+
+<footer class="dock take-dock">
+  <button class="round big" aria-label={t('details')} onclick={() => (infoOpen = true)}><Icon name="sliders" /></button>
+  <button id="btn-play" class="chip big" disabled={!url} onclick={play}>
+    <Icon name={playing ? 'pause' : 'play'} size={18} />{playing ? t('pause') : t('play')}
+  </button>
+  <button class="chip big" disabled={!url} onclick={stop}><Icon name="stop" size={18} />{t('stop')}</button>
+  <span class="grow"></span>
+  <button class="round big" aria-label={t('newTake')} onclick={onnew}><Icon name="plus" size={22} /></button>
+</footer>
+
+{#if menu}
+  <Menu anchor={menu.anchor} items={menu.items} label={t('more')} onclose={() => (menu = null)} />
+{/if}
+
+<Sheet open={alertsOpen} label={t('alertsTitle')} onclose={() => (alertsOpen = false)}>
+  <h2>{t('alertsTitle')}</h2>
+  <p class="hint">{t('alertsHint')}</p>
+  {#if errors.length === 0}
+    <p>{t('alertsEmpty')}</p>
+  {:else}
+    <ul class="alerts">
+      {#each errors as e (e.t)}
+        <li>
+          <button class="link" onclick={() => { seek(e.t); alertsOpen = false; }}>{duration(e.t)}</button>
+          <strong>{e.note}</strong>
+          <span class="muted">{e.cents > 0 ? '+' : '−'}{Math.abs(e.cents)} cents</span>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+  <button class="pill ghost" onclick={() => (alertsOpen = false)}>{t('close')}</button>
+</Sheet>
+
+<Sheet open={infoOpen} label={t('details')} onclose={() => (infoOpen = false)}>
+  <h2>{t('details')}</h2>
+  <dl class="info-list">
+    <div><dt>{t('duration')}</dt><dd>{duration(rec.durationMs)}</dd></div>
+    <div><dt>{t('size')}</dt><dd>{bytes(rec.bytes)}</dd></div>
+    <div><dt>{t('sampleRate')}</dt><dd>{rec.sampleRate} Hz</dd></div>
+    {#if rec.a4Hz}<div><dt>{t('a4')}</dt><dd>{rec.a4Hz} Hz</dd></div>{/if}
+    {#if rec.key !== undefined}<div><dt>{t('key')}</dt><dd>{NOTE_NAMES[rec.key]}</dd></div>{/if}
+  </dl>
+  <button class="pill ghost" onclick={() => (infoOpen = false)}>{t('close')}</button>
+</Sheet>

@@ -9,7 +9,9 @@ import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
+import android.net.Uri
 import org.json.JSONObject
+import java.io.File
 
 @CapacitorPlugin(
     name = "SonataAudio",
@@ -20,7 +22,10 @@ class SonataAudioPlugin : Plugin() {
         const val MIC = "microphone"
     }
 
-    private var engine: TunerEngine? = null
+    @Volatile private var engine: TunerEngine? = null
+    private var recordingId: String? = null
+    /** Gravação fechada porque o áudio parou sozinho; stopRecording a devolve. */
+    private var finished: JSObject? = null
 
     // checkPermissions e requestPermissions vêm prontos da classe Plugin,
     // a partir do alias "microphone" declarado acima.
@@ -44,7 +49,7 @@ class SonataAudioPlugin : Plugin() {
     }
 
     private fun start(call: PluginCall) {
-        stopEngine()
+        stopEngine("restart")
         val window = if (call.getInt("windowSize", 2048) == 4096) 4096 else 2048
         val opts = TunerEngine.Options(
             a4Hz = call.getDouble("a4Hz", 440.0) ?: 440.0,
@@ -103,21 +108,101 @@ class SonataAudioPlugin : Plugin() {
     @PluginMethod
     fun stopTuner(call: PluginCall) {
         val wasRunning = engine != null
-        stopEngine()
+        stopEngine("stopped")
         if (wasRunning) notifyListeners("state", JSObject().put("running", false).put("reason", "stopped"))
         call.resolve()
     }
 
-    private fun stopEngine() {
-        engine?.stop()
+    @Synchronized
+    private fun stopEngine(reason: String = "stopped") {
+        val e = engine ?: return
+        val id = recordingId
+        if (id != null) {
+            e.stopRecording()?.let { finished = describe(it, id, reason) }
+            recordingId = null
+            notifyListeners("recording", JSObject().put("recording", false).put("id", id).put("reason", reason))
+        }
+        e.stop()
         engine = null
+    }
+
+    // ---------------------------------------------------------------- gravação
+
+    /** Mesmo lugar que o Directory.Data do plugin Filesystem (filesDir no Android). */
+    private fun recordingsDir() = File(context.filesDir, "recordings")
+
+    private fun describe(r: TunerEngine.Recording, id: String, reason: String): JSObject {
+        val o = JSObject()
+        o.put("id", id)
+        o.put("durationMs", r.frames * 1000.0 / maxOf(1, r.sampleRate))
+        o.put("sampleRate", r.sampleRate)
+        o.put("bytes", r.bytes)
+        o.put("path", "recordings/${r.file.name}")
+        o.put("uri", Uri.fromFile(r.file).toString())
+        o.put("droppedFrames", r.droppedFrames)
+        o.put("reason", reason)
+        return o
+    }
+
+    @PluginMethod
+    fun startRecording(call: PluginCall) {
+        val id = call.getString("id")
+        if (id == null || id.isEmpty() || id.length > 64 || !id.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' || it == '_' }) {
+            call.reject("id inválido: use letras, números, - e _", "BAD_ID")
+            return
+        }
+        synchronized(this) {
+            val e = engine
+            if (e == null) {
+                call.reject("Ligue o afinador antes de gravar", "NOT_RUNNING")
+                return
+            }
+            try {
+                val first = e.startRecording(File(recordingsDir(), "$id.wav"))
+                recordingId = id
+                finished = null
+                call.resolve(
+                    JSObject().put("id", id).put("startT", first * 1000.0 / e.sampleRate).put("sampleRate", e.sampleRate),
+                )
+            } catch (ex: Exception) {
+                call.reject("Não consegui começar a gravar: ${ex.message}", "RECORD_FAILED", ex)
+            }
+        }
+    }
+
+    @PluginMethod
+    fun stopRecording(call: PluginCall) {
+        synchronized(this) {
+            val id = recordingId
+            val rec = if (id != null) engine?.stopRecording() else null
+            if (id != null && rec != null) {
+                recordingId = null
+                call.resolve(describe(rec, id, "stopped"))
+                return
+            }
+            val done = finished
+            finished = null
+            if (done != null) call.resolve(done) else call.reject("Não há gravação em andamento", "NOT_RECORDING")
+        }
+    }
+
+    @PluginMethod
+    fun cancelRecording(call: PluginCall) {
+        synchronized(this) {
+            val file = (if (recordingId != null) engine?.stopRecording()?.file else null)
+                ?: finished?.getString("path")?.let { File(context.filesDir, it) }
+            recordingId = null
+            finished = null
+            file?.delete()
+            call.resolve()
+        }
     }
 
     // App foi para segundo plano: solta o microfone (decisão da v1).
     override fun handleOnPause() {
         super.handleOnPause()
         if (engine != null) {
-            stopEngine()
+            stopEngine("background")
             notifyListeners("state", JSObject().put("running", false).put("reason", "background"))
         }
     }

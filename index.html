@@ -4,81 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
     <meta name="color-scheme" content="light" />
-    <title>Sonata · Afinador</title>
-    <link rel="stylesheet" href="/src/style.css" />
+    <meta name="theme-color" content="#ececee" />
+    <title>Sonata</title>
   </head>
   <body>
-    <header class="bar">
-      <button id="btn-settings" class="round" aria-label="Ajustes">
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 7h10a2 2 0 1 0 4 0h2v2h-2a2 2 0 1 0-4 0H4V7Zm0 8h2a2 2 0 1 0 4 0h10v2H10a2 2 0 1 0-4 0H4v-2Z"/></svg>
-      </button>
-      <h1>Afinador</h1>
-      <button id="btn-latency" class="round" aria-label="Latência">
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M9 1h6v2H9V1Zm3 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16Zm0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12Zm-1 2h2v4.6l3 1.8-1 1.7-4-2.4V9Z"/></svg>
-      </button>
-    </header>
-
-    <main>
-      <canvas id="dial" aria-label="Afinador"></canvas>
-      <p id="quick" class="quick" aria-live="polite"></p>
-    </main>
-
-    <footer class="actions">
-      <button id="btn-start" class="pill primary">Iniciar</button>
-    </footer>
-
-    <p id="toast" class="toast" role="status" hidden></p>
-
-    <dialog id="sheet-settings" class="sheet">
-      <div class="sheet-body">
-        <div class="grabber" aria-hidden="true"></div>
-        <h2>Ajustes do teste</h2>
-        <div class="row">
-          <span>Lá de referência</span>
-          <div class="stepper">
-            <button data-a4="-1" class="round small" aria-label="Diminuir">−</button>
-            <output id="a4-out">440 Hz</output>
-            <button data-a4="1" class="round small" aria-label="Aumentar">+</button>
-          </div>
-        </div>
-        <div class="row">
-          <span>Janela de análise</span>
-          <div class="seg" data-key="windowSize">
-            <button data-v="2048">2048</button><button data-v="4096">4096</button>
-          </div>
-        </div>
-        <p class="hint">2048 ≈ 43 ms, bom para violão e voz. 4096 ≈ 85 ms, para baixo (Mi grave).</p>
-        <div class="row">
-          <span>Eventos por segundo</span>
-          <div class="seg" data-key="emitIntervalMs">
-            <button data-v="33">30</button><button data-v="16">60</button>
-          </div>
-        </div>
-        <div class="row" id="row-iobuf">
-          <span>Buffer de I/O (iOS)</span>
-          <div class="seg" data-key="ioBufferMs">
-            <button data-v="5">5 ms</button><button data-v="10">10 ms</button><button data-v="20">20 ms</button>
-          </div>
-        </div>
-        <button class="pill" data-close>Fechar</button>
-      </div>
-    </dialog>
-
-    <dialog id="sheet-latency" class="sheet">
-      <div class="sheet-body">
-        <div class="grabber" aria-hidden="true"></div>
-        <h2>Latência</h2>
-        <p class="hint">Do som chegando ao microfone até a nota aparecer na tela. Mediana (p50) e pior caso típico (p95) dos últimos 300 eventos.</p>
-        <div id="lat-table" class="lat"></div>
-        <div id="lat-info" class="info"></div>
-        <div class="buttons">
-          <button id="btn-reset" class="pill">Zerar</button>
-          <button id="btn-copy" class="pill primary">Copiar resultado</button>
-        </div>
-        <button class="pill ghost" data-close>Fechar</button>
-      </div>
-    </dialog>
-
+    <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

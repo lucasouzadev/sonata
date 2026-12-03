@@ -27,6 +27,14 @@ final class TunerEngine {
         let source: String
     }
 
+    struct Recording {
+        let url: URL
+        let sampleRate: Int
+        let frames: Int64
+        let bytes: Int64
+        let droppedFrames: Int64
+    }
+
     struct Frame {
         let tMs: Double
         let hz: Double?
@@ -59,6 +67,14 @@ final class TunerEngine {
     private var lastBufferEndHost: UInt64 = 0 // host time da amostra mais nova
     private var sinceEmit = 0
     private var emitSamples = 0
+    private(set) var sampleRate: Double = 0
+
+    // Gravação: a thread de análise drena o anel para o arquivo (nunca o bloco de tempo real).
+    private let recLock = NSLock()
+    private var writer: WavFileWriter?
+    private var recNext: Int64 = 0
+    private var recDropped: Int64 = 0
+    private let recScratch: UnsafeMutablePointer<Float>
 
     private let timebase: mach_timebase_info_data_t = {
         var info = mach_timebase_info_data_t()
@@ -69,14 +85,17 @@ final class TunerEngine {
     init(options: Options, onFrame: @escaping (Frame) -> Void) {
         self.opts = options
         self.onFrame = onFrame
-        self.ringSize = options.windowSize * 4
+        // ~2,7 s a 48 kHz: folga para a gravação, que é drenada a cada evento (~33 ms).
+        self.ringSize = max(options.windowSize * 4, 1 << 17)
         self.ring = UnsafeMutablePointer<Float>.allocate(capacity: ringSize)
         self.ring.initialize(repeating: 0, count: ringSize)
+        self.recScratch = UnsafeMutablePointer<Float>.allocate(capacity: ringSize)
     }
 
     deinit {
         stop()
         ring.deallocate()
+        recScratch.deallocate()
         lock.deinitialize(count: 1)
         lock.deallocate()
     }
@@ -96,6 +115,7 @@ final class TunerEngine {
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         let sampleRate = format.sampleRate
+        self.sampleRate = sampleRate
         if sampleRate <= 0 || format.channelCount == 0 {
             throw NSError(domain: "SonataAudio", code: 1,
                           userInfo: [NSLocalizedDescriptionKey: "Sem entrada de áudio disponível"])
@@ -172,7 +192,9 @@ final class TunerEngine {
         defer { linear.deallocate() }
 
         while running {
-            if wake.wait(timeout: .now() + .milliseconds(250)) == .timedOut { continue }
+            let timedOut = wake.wait(timeout: .now() + .milliseconds(250)) == .timedOut
+            drainRecording()
+            if timedOut { continue }
             if !running { break }
 
             // Copia a janela mais recente sob o lock (cópia curta).
@@ -206,6 +228,73 @@ final class TunerEngine {
                               audioAgeMs: nowMs - hostToMs(endHost),
                               procMs: procMs)
             onFrame(frame)
+        }
+    }
+
+    // MARK: - Gravação
+
+    var isRecording: Bool {
+        recLock.lock()
+        defer { recLock.unlock() }
+        return writer != nil
+    }
+
+    /// Começa a escrever o microfone em `url`. Devolve a primeira amostra gravada,
+    /// no mesmo relógio do `tMs` dos eventos.
+    func startRecording(url: URL) throws -> Int64 {
+        recLock.lock()
+        defer { recLock.unlock() }
+        if writer != nil {
+            throw NSError(domain: "SonataAudio", code: 3, userInfo: [NSLocalizedDescriptionKey: "Já está gravando"])
+        }
+        let w = try WavFileWriter(url: url, sampleRate: Int(sampleRate.rounded()))
+        os_unfair_lock_lock(lock)
+        recNext = totalFrames
+        os_unfair_lock_unlock(lock)
+        recDropped = 0
+        writer = w
+        return recNext
+    }
+
+    /// Escreve o que falta e fecha o arquivo. nil se não estava gravando.
+    func stopRecording() -> Recording? {
+        recLock.lock()
+        defer { recLock.unlock() }
+        guard let w = writer else { return nil }
+        drainLocked(w)
+        writer = nil
+        try? w.finish()
+        return Recording(url: w.url, sampleRate: w.sampleRate, frames: w.frames, bytes: w.bytes, droppedFrames: recDropped)
+    }
+
+    private func drainRecording() {
+        recLock.lock()
+        defer { recLock.unlock() }
+        if let w = writer { drainLocked(w) }
+    }
+
+    /// Copia do anel as amostras novas desde a última drenagem (precisa de recLock).
+    private func drainLocked(_ w: WavFileWriter) {
+        os_unfair_lock_lock(lock)
+        let total = totalFrames
+        var from = recNext
+        if total - from > Int64(ringSize) {
+            recDropped += total - Int64(ringSize) - from
+            from = total - Int64(ringSize)
+        }
+        let count = Int(total - from)
+        var idx = Int(from % Int64(ringSize))
+        for i in 0..<count {
+            recScratch[i] = ring[idx]
+            idx += 1
+            if idx == ringSize { idx = 0 }
+        }
+        os_unfair_lock_unlock(lock)
+        recNext = total
+        do {
+            try w.write(UnsafePointer(recScratch), count: count)
+        } catch {
+            recDropped += Int64(count)
         }
     }
 
