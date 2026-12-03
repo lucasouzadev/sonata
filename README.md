@@ -145,18 +145,17 @@ Instalar o APK: baixe o artefato **sonata-android**, descompacte, passe o `.apk`
 
 ## O que já foi testado e o que falta
 
-Testado aqui, sem celular:
+Testado (3/12/2026):
 
 - O detector MPM em TypeScript e em Kotlin com sinais sintéticos (Mi grave do baixo, cordas do violão, fundamental fraca, ruído, silêncio): erro abaixo de 0,1 cent e os mesmos resultados nas duas linguagens. Rode com `npm test`.
-- A versão web inteira no Chrome com um microfone falso tocando um Lá 3 desafinado: o dial mostrou **A3 +8 cents, 221 Hz**, a ~29 eventos por segundo.
-- O plugin Kotlin compila contra a API do Android 16 e as assinaturas do Capacitor 8.3.7.
-- `npx cap add ios` e `npx cap add android` geram os projetos com o plugin registrado.
+- No Actions (`check`): a versão web inteira no Chrome com um microfone falso tocando um Lá 3 +8 cents; o afinador detectou A3 com erro de cerca de 1 cent.
+- No Actions (`ios-simulator`): o app e o plugin em Swift compilaram no Xcode 26.6 e o app abriu no simulador do iPhone 17 Pro.
+- No Actions (`android-apk`): os testes do plugin em Kotlin passaram e o APK de debug foi gerado.
 
 Não testado:
 
-- **O código Swift não foi compilado.** Não há Xcode neste ambiente. A primeira compilação no Mac pode apontar algum ajuste pequeno.
-- **O app Android não foi montado (APK).** O Android SDK não estava disponível aqui; o Android Studio baixa o que falta na primeira abertura.
 - **Nada rodou num celular de verdade**, então os números de latência ainda estão por medir. É para isso que serve este projeto.
+- O simulador do iOS não tem microfone de verdade, então o afinador só foi visto parado lá.
 
 ## Estrutura
 
