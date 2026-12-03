@@ -5,18 +5,18 @@ set -euo pipefail
 APK="$1"; OUT="$2"; APP=app.sonata.poc
 mkdir -p "$OUT"
 
-shot() { adb exec-out screencap -p > "$OUT/$1.png"; echo "captura: $1.png"; labels; logs "$1"; }
+shot() { timeout 40 adb exec-out screencap -p > "$OUT/$1.png"; echo "captura: $1.png"; labels; logs "$1"; }
 
 # Lista o que está na tela (texto, rótulos e ids) para saber em que tela o app está.
 labels() {
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 \
+  timeout 40 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 \
     && python3 -I -c 'import sys,xml.etree.ElementTree as E; print("na tela: " + " | ".join(filter(None,((n.get("text") or n.get("content-desc") or "").strip()+(" #"+n.get("resource-id") if n.get("resource-id") else "") for n in E.parse(sys.argv[1]).iter("node"))))[:1200])' "$OUT/ui.xml" || true
 }
 
 # Mostra no log do job o que o app disse desde a última vez (o artefato não baixa de todo lugar).
 logs() {
   echo "::group::logcat até $1"
-  adb logcat -d -v time 2>/dev/null | grep -E "AndroidRuntime|FATAL|SonataAudio|Capacitor|chromium|Console|ActivityManager.*sonata|ActivityTaskManager.*sonata|AudioRecord|beginning of crash" | tail -80 || true
+  timeout 30 adb logcat -d -v time 2>/dev/null | grep -E "AndroidRuntime|FATAL|SonataAudio|Capacitor|chromium|Console|ActivityManager.*sonata|ActivityTaskManager.*sonata|AudioRecord|beginning of crash" | tail -80 || true
   echo "::endgroup::"
   adb logcat -c || true
 }
@@ -27,7 +27,7 @@ tap() {
   local xy="" try
   for try in 1 2 3 4 5; do
     sleep 2
-    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || continue
+    timeout 40 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || continue
     adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 || continue
     xy=$(find_xy "$1" 2>/dev/null) && [ -n "$xy" ] && break
   done
