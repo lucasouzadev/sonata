@@ -8,10 +8,22 @@ mkdir -p "$OUT"
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; echo "captura: $1.png"; }
 
 # Toca no elemento cujo texto ou rótulo de acessibilidade é $1 (lido do uiautomator).
+# A árvore de acessibilidade da WebView chega atrasada, então tenta algumas vezes.
 tap() {
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-  adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 || { echo "sem árvore de UI"; return 1; }
-  xy=$(python3 -I - "$OUT/ui.xml" "$1" <<'PY'
+  local xy="" try
+  for try in 1 2 3 4 5; do
+    sleep 2
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || continue
+    adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 || continue
+    xy=$(find_xy "$1" 2>/dev/null) && [ -n "$xy" ] && break
+  done
+  if [ -z "$xy" ]; then find_xy "$1" || true; echo "não achei '$1' na tela (tentativa $try)"; return 1; fi
+  # shellcheck disable=SC2086
+  adb shell input tap $xy
+}
+
+find_xy() {
+  python3 -I - "$OUT/ui.xml" "$1" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 label = sys.argv[2].casefold()
 seen = []
@@ -25,11 +37,8 @@ for n in ET.parse(sys.argv[1]).iter("node"):
         break
 else:
     print("rótulos na tela: " + " | ".join(seen[:40]), file=sys.stderr)
+    sys.exit(1)
 PY
-)
-  if [ -z "$xy" ]; then echo "não achei '$1' na tela"; return 1; fi
-  # shellcheck disable=SC2086
-  adb shell input tap $xy
 }
 
 adb install -r "$APK"
