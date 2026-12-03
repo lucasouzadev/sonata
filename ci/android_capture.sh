@@ -17,7 +17,7 @@ shot() {
 
 # Lista o que está na tela (texto, rótulos e ids) para saber em que tela o app está.
 labels() {
-  timeout 40 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 \
+  timeout 40 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && timeout 20 adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 \
     && python3 -I -c 'import sys,xml.etree.ElementTree as E; print("na tela: " + " | ".join(filter(None,((n.get("text") or n.get("content-desc") or "").strip()+(" #"+n.get("resource-id") if n.get("resource-id") else "") for n in E.parse(sys.argv[1]).iter("node"))))[:1200])' "$OUT/ui.xml" || true
 }
 
@@ -36,7 +36,7 @@ tap() {
   for try in 1 2 3 4 5; do
     sleep 2
     timeout 40 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || continue
-    adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 || continue
+    timeout 20 adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 || continue
     xy=$(find_xy "$1" 2>/dev/null) && [ -n "$xy" ] && break
   done
   if [ -z "$xy" ]; then find_xy "$1" || true; echo "não achei '$1' na tela (tentativa $try)"; logs "falha em $1"; return 1; fi

@@ -6,6 +6,7 @@
    * Atualizada a cada quadro direto no DOM, sem passar pelo sistema reativo.
    */
   import { inScale, NOTE_NAMES, tuneClass, TUNE_COLORS, WHEEL } from '../lib/music';
+  import { t } from '../lib/i18n';
   import { afterDraw, frameTick, live, shownMidi, tuner } from '../lib/tuner.svelte';
 
   let { keyPc, scale }: { keyPc: number; scale: string } = $props();
@@ -88,7 +89,7 @@
   }
 </script>
 
-<div class="wheel" role="img" aria-label={readout.text || 'Afinador'}>
+<div class="wheel" role="img" aria-label={readout.text || t('tuner')}>
   {#each pos as p, i (p.pc)}
     <span
       class="note"
