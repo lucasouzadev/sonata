@@ -120,7 +120,7 @@ Embaixo da tabela aparecem taxa de eventos, fps, taxa de amostragem, tamanho do 
 **Copiar resultado** copia um JSON com tudo isso (e a identificação do navegador do aparelho). Se a cópia falhar, o mesmo JSON aparece no console com o prefixo `[sonata-latencia]`, e ele também é registrado a cada 5 s enquanto o afinador está ligado:
 
 - iPhone: Safari no Mac › **Desenvolvedor** › seu iPhone › a página do app.
-- Android: Chrome no computador › `chrome://inspect`.
+- Android: Chrome no computador › `chrome://inspect`. O Logcat não mostra mais esse JSON: o registro do Capacitor está desligado no Android (`capacitor.config.ts`), porque no APK de teste ele atrasava o afinador.
 
 ### Roteiro de teste
 

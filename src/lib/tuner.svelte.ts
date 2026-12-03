@@ -114,7 +114,8 @@ export function initTuner(): void {
   document.addEventListener('pointerdown', () => {
     if (tuner.running) unlockWebAudio();
   });
-  // Resumo de latência no console (Xcode / Logcat / navegador) a cada 5 s.
+  // Resumo de latência no console (Xcode / navegador) a cada 5 s. No Android o registro
+  // do Capacitor está desligado (capacitor.config.ts); lá a latência fica em Ajustes.
   setInterval(() => {
     if (tuner.running && S.total.count > 0) console.log('[sonata-latencia]', JSON.stringify(summary()));
   }, 5000);
