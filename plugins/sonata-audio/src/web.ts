@@ -1,8 +1,19 @@
 import { WebPlugin } from '@capacitor/core';
 
 import type { MicPermissionStatus, PitchEvent, SonataAudioPlugin, TunerInfo, TunerOptions } from './definitions';
+
+type Stage = 'worklet' | 'script';
+
+interface Cfg {
+  window: number;
+  emitIntervalMs: number;
+  a4: number;
+  minConfidence: number;
+  minHz?: number;
+  maxHz?: number;
+}
 import { McLeodPitchDetector, defaultMinHz, DEFAULT_MAX_HZ, noteFromHz } from './mpm';
-import { primeWebAudio } from './web-audio';
+import { primeWebAudio, renewWebAudio } from './web-audio';
 
 /**
  * Fallback web: getUserMedia + AudioWorklet (ScriptProcessor se o worklet não carregar).
@@ -22,6 +33,10 @@ class SonataCapture extends AudioWorkletProcessor {
     this.since = 0;
   }
   process(inputs) {
+    this.blocks = (this.blocks || 0) + 1;
+    if (this.blocks === 1 || this.blocks % 200 === 0) {
+      this.port.postMessage({ type: 'hb', blocks: this.blocks, chans: inputs[0] ? inputs[0].length : 0 });
+    }
     const ch = inputs[0] && inputs[0][0];
     if (!ch) return true;
     const ring = this.ring;
@@ -40,7 +55,7 @@ class SonataCapture extends AudioWorkletProcessor {
         idx = (idx + 1) % ring.length;
       }
       // currentTime é o início deste bloco; a amostra mais nova termina em currentTime + len/sr.
-      this.port.postMessage({ samples: out, endTime: currentTime + ch.length / sampleRate, frames: currentFrame + ch.length }, [out.buffer]);
+      this.port.postMessage({ type: 'win', samples: out, endTime: currentTime + ch.length / sampleRate, frames: currentFrame + ch.length }, [out.buffer]);
     }
     return true;
   }
@@ -55,6 +70,18 @@ export class SonataAudioWeb extends WebPlugin implements SonataAudioPlugin {
   private source: MediaStreamAudioSourceNode | null = null;
   private mute: GainNode | null = null;
   private readonly workletReady = new WeakSet<AudioContext>();
+
+  private cfg: Cfg | null = null;
+  private stage: Stage = 'worklet';
+  private windows = 0;
+  private blocks = 0;
+  private chans = -1;
+  private attempt = 0;
+  private stageAt = 0;
+  private stageClock = 0;
+  private stageWindows = 0;
+  private healing = false;
+  private watchdog: ReturnType<typeof setInterval> | null = null;
 
   async checkPermissions(): Promise<MicPermissionStatus> {
     try {
@@ -77,41 +104,66 @@ export class SonataAudioWeb extends WebPlugin implements SonataAudioPlugin {
 
   async startTuner(options: TunerOptions = {}): Promise<TunerInfo> {
     // Reaproveita o contexto criado no toque (unlockWebAudio); se não houver, cria aqui.
-    const ctx = primeWebAudio();
+    const primed = primeWebAudio();
     await this.teardown(false);
-    if (!ctx) throw this.unavailable('Este navegador não tem Web Audio.');
+    if (!primed) throw this.unavailable('Este navegador não tem Web Audio.');
     if (!navigator.mediaDevices?.getUserMedia) {
       throw this.unavailable('Este navegador não dá acesso ao microfone (precisa de https ou localhost).');
     }
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
     });
+    this.stream = stream;
+    this.cfg = {
+      window: options.windowSize === 4096 ? 4096 : 2048,
+      emitIntervalMs: options.emitIntervalMs ?? 33,
+      a4: options.a4Hz ?? 440,
+      minConfidence: options.minConfidence ?? 0.7,
+      minHz: options.minHz,
+      maxHz: options.maxHz,
+    };
+    this.windows = 0;
+    this.blocks = 0;
+    this.chans = -1;
+    this.attempt = 0;
+
+    await this.resumeQuickly(primed);
+    const info = await this.build(primed, 'worklet');
+    this.watchdog = setInterval(() => void this.check(), 500);
+    this.notifyListeners('state', { running: true });
+    return info;
+  }
+
+  /** Monta (ou remonta) o grafo de áudio num contexto. Pode trocar de contexto e de técnica. */
+  private async build(ctx: AudioContext, want: Stage): Promise<TunerInfo> {
+    const cfg = this.cfg!;
+    const stream = this.stream!;
+    this.disconnectGraph();
+    if (this.ctx && this.ctx !== ctx) this.ctx.onstatechange = null;
+    this.ctx = ctx;
     // No iPhone o contexto pode ficar 'suspended' ou 'interrupted' quando o microfone liga.
     ctx.onstatechange = () => {
-      this.notifyListeners('audio', { state: ctx.state });
       if (this.ctx === ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => undefined);
     };
-    await this.resumeQuickly(ctx);
-    this.notifyListeners('audio', { state: ctx.state });
 
     const sr = ctx.sampleRate;
-    const window = options.windowSize === 4096 ? 4096 : 2048;
-    const emitSamples = Math.max(128, Math.round(((options.emitIntervalMs ?? 33) * sr) / 1000));
-    const a4 = options.a4Hz ?? 440;
-    const minConfidence = options.minConfidence ?? 0.7;
+    const window = cfg.window;
+    const emitSamples = Math.max(128, Math.round((cfg.emitIntervalMs * sr) / 1000));
     const detector = new McLeodPitchDetector({
       sampleRate: sr,
       windowSize: window,
-      minHz: options.minHz ?? defaultMinHz(sr, window),
-      maxHz: options.maxHz ?? DEFAULT_MAX_HZ,
+      minHz: cfg.minHz ?? defaultMinHz(sr, window),
+      maxHz: cfg.maxHz ?? DEFAULT_MAX_HZ,
     });
 
     const onWindow = (samples: Float32Array, endTime: number, frames: number): void => {
+      if (this.ctx !== ctx) return;
+      this.windows++;
       const p0 = performance.now();
       const res = detector.detect(samples);
       const p1 = performance.now();
-      const hz = res.hz !== null && res.confidence >= minConfidence ? res.hz : null;
-      const n = hz !== null ? noteFromHz(hz, a4) : null;
+      const hz = res.hz !== null && res.confidence >= cfg.minConfidence ? res.hz : null;
+      const n = hz !== null ? noteFromHz(hz, cfg.a4) : null;
 
       // contextTime -> performance.now() pelo carimbo de saída do contexto (aproximado)
       let audioAgeMs: number | null = null;
@@ -148,16 +200,22 @@ export class SonataAudioWeb extends WebPlugin implements SonataAudioPlugin {
     let node: AudioNode;
     let source: string;
     let bufferFrames: number;
-    if (await this.loadWorklet(ctx)) {
+    if (want === 'worklet' && (await this.loadWorklet(ctx))) {
       const wn = new AudioWorkletNode(ctx, 'sonata-capture', {
         numberOfInputs: 1,
         numberOfOutputs: 1,
         outputChannelCount: [1],
         processorOptions: { window, emitSamples },
       });
-      wn.port.onmessage = (e: MessageEvent<{ samples: Float32Array; endTime: number; frames: number }>) =>
-        onWindow(e.data.samples, e.data.endTime, e.data.frames);
+      wn.port.onmessage = (e: MessageEvent) => {
+        const d = e.data as { type: string; samples: Float32Array; endTime: number; frames: number; blocks: number; chans: number };
+        if (d.type === 'hb') {
+          this.blocks = d.blocks;
+          this.chans = d.chans;
+        } else onWindow(d.samples, d.endTime, d.frames);
+      };
       node = wn;
+      this.stage = 'worklet';
       source = 'getUserMedia + AudioWorklet';
       bufferFrames = 128;
     } else {
@@ -170,6 +228,8 @@ export class SonataAudioWeb extends WebPlugin implements SonataAudioPlugin {
       let since = 0;
       let total = 0;
       sp.onaudioprocess = (e: AudioProcessingEvent) => {
+        this.blocks++;
+        this.chans = e.inputBuffer.numberOfChannels;
         const ch = e.inputBuffer.getChannelData(0);
         for (let i = 0; i < ch.length; i++) {
           ring[pos] = ch[i];
@@ -190,20 +250,23 @@ export class SonataAudioWeb extends WebPlugin implements SonataAudioPlugin {
         }
       };
       node = sp;
+      this.stage = 'script';
       source = 'getUserMedia + ScriptProcessor (plano B)';
     }
     src.connect(node);
     node.connect(mute);
 
-    this.ctx = ctx;
-    this.stream = stream;
     this.node = node;
     this.source = src;
     this.mute = mute;
-    this.notifyListeners('state', { running: true });
+    this.blocks = 0;
+    this.chans = -1;
+    this.stageAt = performance.now();
+    this.stageClock = ctx.currentTime;
+    this.stageWindows = this.windows;
 
     const settings = stream.getAudioTracks()[0]?.getSettings() as MediaTrackSettings & { latency?: number };
-    return {
+    const info: TunerInfo = {
       platform: 'web',
       sampleRate: sr,
       windowSize: window,
@@ -212,6 +275,48 @@ export class SonataAudioWeb extends WebPlugin implements SonataAudioPlugin {
       hwInputLatencyMs: typeof settings?.latency === 'number' ? settings.latency * 1000 : null,
       source,
     };
+    this.notifyListeners('audio', { state: ctx.state, detail: this.describe(), info });
+    return info;
+  }
+
+  /** Uma linha com o que está acontecendo no áudio, para aparecer na tela quando nada chega. */
+  private describe(): string {
+    const ctx = this.ctx;
+    if (!ctx) return 'sem áudio';
+    const track = this.stream?.getAudioTracks()[0];
+    const mic = track ? `${track.readyState}${track.muted ? ', mudo' : ''}${track.enabled ? '' : ', desligado'}` : 'sem trilha';
+    const tech = this.stage === 'worklet' ? 'worklet' : 'script';
+    const ch = this.chans < 0 ? '?' : String(this.chans);
+    return `${ctx.state} · ${ctx.sampleRate} Hz · relógio ${ctx.currentTime.toFixed(1)} s · ${tech} ${this.blocks} blocos, ${ch} canal · ${this.windows} janelas · mic ${mic} · tentativa ${this.attempt + 1}`;
+  }
+
+  /** A cada meio segundo: relata o estado e, se nada chegou, tenta outro caminho (até 3 vezes). */
+  private async check(): Promise<void> {
+    const ctx = this.ctx;
+    if (!ctx || this.healing) return;
+    this.notifyListeners('audio', { state: ctx.state, detail: this.describe() });
+    if (this.windows > this.stageWindows) return;
+    if (performance.now() - this.stageAt < 2500 || this.attempt >= 3) return;
+
+    this.healing = true;
+    try {
+      this.attempt++;
+      const clockStuck = ctx.currentTime - this.stageClock < 0.5;
+      const why = clockStuck ? 'relógio parado' : `${this.stage} sem janelas`;
+      console.warn('[sonata-diag]', `sem áudio (${why}); tentativa ${this.attempt + 1}`, this.describe());
+      if (clockStuck || this.stage === 'script') {
+        // Contexto novo depois do microfone ligado (o Safari deixa tocar enquanto captura).
+        const fresh = renewWebAudio();
+        if (fresh) {
+          await this.resumeQuickly(fresh);
+          await this.build(fresh, this.stage);
+        }
+      } else {
+        await this.build(ctx, 'script');
+      }
+    } finally {
+      this.healing = false;
+    }
   }
 
   /** Carrega o worklet; desiste em 3 s (alguns navegadores e ambientes sem áudio travam aqui). */
@@ -243,21 +348,27 @@ export class SonataAudioWeb extends WebPlugin implements SonataAudioPlugin {
     await this.teardown(true);
   }
 
-  private async teardown(notify: boolean): Promise<void> {
-    const wasRunning = this.ctx !== null;
+  private disconnectGraph(): void {
     if (this.node instanceof AudioWorkletNode) this.node.port.onmessage = null;
     if (this.node instanceof ScriptProcessorNode) this.node.onaudioprocess = null;
     this.node?.disconnect();
     this.source?.disconnect();
     this.mute?.disconnect();
-    this.stream?.getTracks().forEach((t) => t.stop());
-    // O contexto é compartilhado e fica aberto (só suspenso) para o próximo Iniciar.
-    const ctx = this.ctx;
-    if (ctx) ctx.onstatechange = null;
     this.node = null;
     this.source = null;
     this.mute = null;
+  }
+
+  private async teardown(notify: boolean): Promise<void> {
+    const wasRunning = this.ctx !== null;
+    if (this.watchdog) clearInterval(this.watchdog);
+    this.watchdog = null;
+    this.disconnectGraph();
+    this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
+    // O contexto é compartilhado e fica aberto (só suspenso) para o próximo Iniciar.
+    const ctx = this.ctx;
+    if (ctx) ctx.onstatechange = null;
     this.ctx = null;
     // Só suspende ao parar de vez; num reinício o contexto segue rodando.
     if (notify && ctx && ctx.state === 'running') await ctx.suspend().catch(() => undefined);

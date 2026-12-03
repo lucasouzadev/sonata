@@ -11,3 +11,13 @@ export function primeWebAudio(): AudioContext | null {
   if (shared.state !== 'running') shared.resume().catch(() => undefined);
   return shared;
 }
+
+/** Fecha o contexto atual e cria outro (usado quando o áudio trava depois que o microfone liga). */
+export function renewWebAudio(): AudioContext | null {
+  if (typeof window === 'undefined' || typeof AudioContext === 'undefined') return null;
+  const old = shared;
+  shared = new AudioContext({ latencyHint: 'interactive' });
+  if (old && old.state !== 'closed') old.close().catch(() => undefined);
+  if (shared.state !== 'running') shared.resume().catch(() => undefined);
+  return shared;
+}

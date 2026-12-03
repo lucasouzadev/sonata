@@ -26,6 +26,7 @@ const opts: Required<Pick<TunerOptions, 'a4Hz' | 'windowSize' | 'emitIntervalMs'
 let running = false;
 let startedAt = 0;
 let audioState = '';
+let audioDetail = '';
 let info: TunerInfo | null = null;
 let last: PitchEvent | null = null;
 
@@ -76,6 +77,8 @@ SonataAudio.addListener('pitch', (ev) => {
 
 SonataAudio.addListener('audio', (a) => {
   audioState = a.state;
+  if (a.detail) audioDetail = a.detail;
+  if (a.info && running) info = a.info;
 });
 
 SonataAudio.addListener('state', (st) => {
@@ -98,6 +101,7 @@ async function start() {
   try {
     btnStart.disabled = true;
     resetStats();
+    audioDetail = '';
     info = await SonataAudio.startTuner({ ...opts });
     startedAt = performance.now();
     setRunning(true);
@@ -126,7 +130,7 @@ btnStart.addEventListener('click', () => {
 
 // Se o Safari pausar o áudio (ligação, outra aba), qualquer toque na tela retoma.
 document.addEventListener('pointerdown', () => {
-  if (running && audioState && audioState !== 'running') unlockWebAudio();
+  if (running) unlockWebAudio();
 });
 
 async function restartIfRunning() {
@@ -193,8 +197,8 @@ function quickLine(now: number): string {
   const stale = !last || now - events.lastAt > 1500;
   if (stale) {
     if (now - startedAt < 1500) return 'Ligando o microfone…';
-    if (audioState && audioState !== 'running') return `Áudio pausado pelo navegador (${audioState}). Toque na tela para retomar.`;
-    return 'Microfone ligado, mas nenhum som chegou ainda.';
+    if (audioState && audioState !== 'running') return `Áudio pausado pelo navegador. Toque na tela para retomar. (${audioDetail})`;
+    return `Nenhum som chegou ainda. Diagnóstico: ${audioDetail || 'sem dados'}`;
   }
   const db = last && last.rms > 0 ? Math.round(20 * Math.log10(last.rms)) : -99;
   return `Microfone ${Math.max(-99, db)} dB · ${events.rate} ev/s · total ≈ ${fmt(S.total.percentile(50))} ms`;
@@ -258,6 +262,7 @@ function summary() {
     when: new Date().toISOString(),
     platform: info?.platform ?? Capacitor.getPlatform(),
     userAgent: navigator.userAgent,
+    audio: audioDetail || null,
     info,
     options: opts,
     halfWindowMs: info ? (info.windowSize / info.sampleRate) * 500 : null,

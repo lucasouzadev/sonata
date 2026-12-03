@@ -3,8 +3,12 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { SonataAudioPlugin } from './definitions';
 import { primeWebAudio } from './web-audio';
 
+// Uma instância só. O Capacitor chama esta função de novo a cada chamada feita antes da
+// primeira terminar; sem o cache, cada addListener ganhava uma instância própria e os
+// eventos de nota iam para uma instância que ninguém escutava.
+let webImpl: Promise<SonataAudioPlugin> | undefined;
 const SonataAudio = registerPlugin<SonataAudioPlugin>('SonataAudio', {
-  web: () => import('./web').then((m) => new m.SonataAudioWeb()),
+  web: () => (webImpl ??= import('./web').then((m) => new m.SonataAudioWeb())),
 });
 
 export * from './definitions';

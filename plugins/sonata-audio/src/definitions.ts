@@ -89,4 +89,8 @@ export interface TunerStateEvent {
 
 export interface AudioStateEvent {
   state: string;
+  /** Resumo legível do áudio (contexto, relógio, blocos, janelas, microfone). */
+  detail?: string;
+  /** Presente quando o áudio foi remontado (outro contexto ou outra técnica). */
+  info?: TunerInfo;
 }
