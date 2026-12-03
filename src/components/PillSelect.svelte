@@ -1,8 +1,11 @@
 <script lang="ts">
   /**
-   * Pílula de escolha (tom, escala, instrumento). Por baixo é um <select> nativo:
-   * no iPhone abre a roleta do sistema, no desktop um dropdown.
+   * Pílula de escolha (tom, escala, instrumento). Abre o menu do Sonata, não o seletor
+   * do sistema: sheet no celular, popover no desktop.
    */
+  import Icon, { type IconName } from './Icon.svelte';
+  import Menu from './Menu.svelte';
+
   let {
     label,
     value,
@@ -10,23 +13,46 @@
     onchange,
     disabled = false,
     icon,
+    grid = 0,
   }: {
     label: string;
     value: string;
     options: { value: string; label: string }[];
     onchange: (v: string) => void;
     disabled?: boolean;
-    icon?: 'piano';
+    icon?: IconName;
+    grid?: number;
   } = $props();
 
   const current = $derived(options.find((o) => o.value === value)?.label ?? value);
+  let open = $state(false);
+  let btn = $state<HTMLButtonElement>();
 </script>
 
-<label class="pill-select br" class:disabled data-icon={icon}>
-  <span class="t">{current}</span>&nbsp;▾
-  <select aria-label={label} {value} {disabled} onchange={(e) => onchange((e.currentTarget as HTMLSelectElement).value)}>
-    {#each options as o (o.value)}
-      <option value={o.value}>{o.label}</option>
-    {/each}
-  </select>
-</label>
+<button
+  bind:this={btn}
+  class="chip pill-select"
+  {disabled}
+  aria-haspopup="menu"
+  aria-expanded={open}
+  aria-label={`${label}: ${current}`}
+  data-value={value}
+  onclick={() => (open = true)}
+>
+  {#if icon}<Icon name={icon} size={16} />{/if}
+  <span class="chip-v">{current}</span>
+  <Icon name="down" size={14} />
+</button>
+
+{#if open}
+  <Menu
+    anchor={btn ?? null}
+    {label}
+    {grid}
+    items={options.map((o) => ({ label: o.label, checked: o.value === value, onselect: () => onchange(o.value) }))}
+    onclose={() => {
+      open = false;
+      btn?.focus({ preventScroll: true });
+    }}
+  />
+{/if}

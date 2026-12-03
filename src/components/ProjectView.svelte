@@ -13,6 +13,7 @@
   import { scoreTone } from '../lib/theme.svelte';
   import GuideChart from './GuideChart.svelte';
   import Ghost from './Ghost.svelte';
+  import Icon from './Icon.svelte';
   import Menu, { type MenuItem } from './Menu.svelte';
   import ProgressChart from './ProgressChart.svelte';
 
@@ -95,7 +96,7 @@
 
 <main class="scroll project-main">
   <div class="bar">
-    <button class="br back round" onclick={onback}><span class="t">&lt; {t('back').toLowerCase()}</span></button>
+    <button class="back round" onclick={onback} aria-label={t('backTo', { place: t('library') })}><Icon name="back" size={18} /><span class="t">{t('library')}</span></button>
     <span class="grow"></span>
     <button
       id="btn-more"
@@ -106,18 +107,17 @@
         (menu = {
           anchor: moreBtn,
           items: [
-            { label: t('renameProjectAction'), onselect: onrename },
-            { label: ref ? t('changeReference') : t('addReference'), onselect: () => (app.referenceSheet = project.id) },
-            { label: t('deleteProject'), danger: true, onselect: ondelete },
+            { label: t('renameProjectAction'), icon: 'pencil', onselect: onrename },
+            { label: ref ? t('changeReference') : t('addReference'), icon: 'target', onselect: () => (app.referenceSheet = project.id) },
+            { label: t('deleteProject'), icon: 'trash', danger: true, onselect: ondelete },
           ],
-        })}>···</button
+        })}><Icon name="more" /></button
     >
   </div>
-  <div class="hd">
-    <p class="pre">{'{'}{t('projectLabel').toLowerCase()}{'}'}</p>
+  <header class="hd">
     <h1 class="ttl s">{project.name}</h1>
-    <p class="sub">{'{'} {(takes.length === 1 ? t('takesCountOne') : takes.length ? t('takesCount', { n: takes.length }) : t('noTakes')).toLowerCase()} {'}'}</p>
-  </div>
+    <p class="sub"><b>{t('projectLabel')}</b><span>{(takes.length === 1 ? t('takesCountOne') : takes.length ? t('takesCount', { n: takes.length }) : t('noTakes')).toLowerCase()}</span></p>
+  </header>
 
   <div class="project-cols">
     <div class="project-side">
@@ -127,7 +127,7 @@
           <div class="ln"><span class="k">{ref.title}</span><span class="d"></span><span class="v">{duration(ref.durationMs)}</span></div>
           <p class="meta">
             <span>{sourceLabel().toLowerCase()}{refNotes.length ? ` · ${t('notesCount', { n: refNotes.length })}` : ''}</span>
-            <button class="br" onclick={toggleRef}><span class="t">{playing ? `❚❚ ${t('stopReference').toLowerCase()}` : `▶ ${t('playReference').toLowerCase()}`}</span></button>
+            <button class="br" onclick={toggleRef}><span class="t">{playing ? t('stopReference').toLowerCase() : t('playReference').toLowerCase()}</span></button>
           </p>
           {#if refNotes.length}
             <div class="ref-preview"><GuideChart {refNotes} durationMs={ref.durationMs} compact /></div>
@@ -186,16 +186,16 @@
 </main>
 
 <footer class="dock project-dock">
-  <button class="sq lt" aria-label={playing ? t('stopReference') : t('playReference')} disabled={!ref} onclick={toggleRef}>{playing ? '❚❚' : '♪'}</button>
+  <button class="sq lt" aria-label={playing ? t('stopReference') : t('playReference')} title={playing ? t('stopReference') : t('playReference')} disabled={!ref} onclick={toggleRef}><Icon name={playing ? 'pause' : 'speaker'} size={22} /></button>
   {#if ref}
     <button id="btn-take" class="cta" onclick={() => { audio?.pause(); onrecord(); }}>
       <span class="dot" aria-hidden="true"></span>{t('recordTake')}
     </button>
   {:else}
-    <button id="btn-take" class="cta" onclick={() => (app.referenceSheet = project.id)}>{t('addReference')}</button>
+    <button id="btn-take" class="cta" onclick={() => (app.referenceSheet = project.id)}><Icon name="target" size={20} />{t('addReference')}</button>
   {/if}
 </footer>
 
 {#if menu}
-  <Menu anchor={menu.anchor} items={menu.items} label={t('more')} onclose={() => (menu = null)} />
+  <Menu anchor={menu.anchor} items={menu.items} label={project.name} onclose={() => (menu = null)} />
 {/if}

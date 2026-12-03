@@ -65,10 +65,69 @@ export function readPalette(): void {
 export function initTheme(): void {
   if (typeof window === 'undefined') return;
   readPalette();
+  syncChrome();
   const mq = matchMedia('(prefers-color-scheme: dark)');
-  // A cor da barra do sistema segue as duas metas theme-color (claro/escuro) do index.html.
-  mq.addEventListener?.('change', readPalette);
+  const changed = () => {
+    readPalette();
+    syncChrome();
+  };
+  mq.addEventListener?.('change', changed);
+  matchMedia('(min-width: 900px)').addEventListener?.('change', syncChrome);
   void document.fonts?.ready.then(readPalette);
+}
+
+/* ------------------------------------------------------------ barras do sistema */
+
+/**
+ * As barras do sistema (relógio em cima, indicador de início embaixo, barras do Safari)
+ * pintam uma cor lisa. Ela acompanha a tela e escurece junto quando uma sheet abre,
+ * pela meta theme-color (Android, PWA, Safari antigo) e pelo fundo da página
+ * (o Safari do iOS 26 e a WebView do app pintam a área segura com ele).
+ */
+let sheets = 0;
+
+/** Uma sheet abriu (true) ou fechou (false). Popovers do desktop não escurecem a tela. */
+export function sheetOpened(open: boolean): void {
+  sheets = Math.max(0, sheets + (open ? 1 : -1));
+  syncChrome();
+}
+
+type RGB = [number, number, number];
+
+function rgb(css: string): RGB {
+  const m = css.match(/[\d.]+/g);
+  return m && m.length >= 3 ? [Number(m[0]), Number(m[1]), Number(m[2])] : [226, 227, 222];
+}
+
+function mix(a: RGB, b: RGB, t: number): RGB {
+  return [0, 1, 2].map((i) => Math.round(a[i] + (b[i] - a[i]) * t)) as RGB;
+}
+
+const hex = (c: RGB) => `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+
+/** Mesma conta do CSS: a varredura do CRT (5% de tinta em 1 de cada 3 linhas) e o véu da sheet (22%). */
+export function chromeColor(dim = sheets > 0): string {
+  if (typeof document === 'undefined') return '#e2e3de';
+  const desk = matchMedia('(min-width: 900px)').matches;
+  const base = rgb(desk ? read('--bez') : palette.scr);
+  let c = desk ? base : mix(base, rgb(palette.ink), 0.05 / 3);
+  if (dim) c = mix(c, [21, 21, 21], 0.22);
+  return hex(c);
+}
+
+export function syncChrome(): void {
+  if (typeof document === 'undefined') return;
+  const color = chromeColor();
+  document.documentElement.style.setProperty('--page', color);
+  let metas = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]');
+  if (metas.length !== 1) {
+    metas.forEach((m) => m.remove());
+    const m = document.createElement('meta');
+    m.name = 'theme-color';
+    document.head.appendChild(m);
+    metas = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]');
+  }
+  metas[0].content = color;
 }
 
 export const reducedMotion = (): boolean =>

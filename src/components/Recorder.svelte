@@ -18,11 +18,15 @@
     tuner,
   } from '../lib/tuner.svelte';
   import AlertsSheet from './AlertsSheet.svelte';
+  import Icon from './Icon.svelte';
   import NoteWheel from './NoteWheel.svelte';
   import PillSelect from './PillSelect.svelte';
   import SettingsSheet from './SettingsSheet.svelte';
 
   let { onback }: { onback: () => void } = $props();
+
+  /** Para onde o voltar leva, escrito no próprio botão. */
+  const backPlace = $derived(app.openId ? t('recordingPre') : app.recordTarget || app.projectId ? (projectById(app.recordTarget?.projectId ?? app.projectId)?.name ?? t('library')) : t('library'));
 
   /** Gravando dentro de um projeto: o título diz se é a referência ou qual take. */
   const title = $derived.by(() => {
@@ -101,33 +105,35 @@
 
 <main class="scroll recorder">
   <div class="bar">
-    <button class="br back round" onclick={onback}><span class="t">&lt; {t('back').toLowerCase()}</span></button>
+    <button class="back round" onclick={onback} aria-label={t('backTo', { place: backPlace })}><Icon name="back" size={18} /><span class="t">{backPlace}</span></button>
     <span class="grow"></span>
-    <button id="btn-fx" class="ib" aria-label={t('fx')} onclick={() => toast(t('fxSoon'))}>fx</button>
-    <button id="btn-alerts" class="ib" aria-label={t('alerts')} onclick={() => (alertsOpen = true)}>
-      {#if tuner.offCount > 0}<span class="tag er">!</span>{:else}<span class="tag ok">!</span>{/if}
+    <button id="btn-fx" class="ib" aria-label={t('fx')} title={t('fx')} onclick={() => toast(t('fxSoon'))}><Icon name="fx" /></button>
+    <button id="btn-alerts" class="ib" aria-label={t('alerts')} title={t('alerts')} onclick={() => (alertsOpen = true)}>
+      <Icon name="alert" />{#if tuner.offCount > 0}<span class="badge" aria-hidden="true"></span>{/if}
     </button>
-    <button id="btn-settings" class="ib" aria-label={t('settings')} onclick={() => (settingsOpen = true)}>≡</button>
+    <button id="btn-settings" class="ib" aria-label={t('settings')} title={t('settings')} onclick={() => (settingsOpen = true)}><Icon name="sliders" /></button>
   </div>
-  <div class="hd">
-    <p class="pre">{'{'}{t('tuner').toLowerCase()}{'}'}</p>
+  <header class="hd">
     <h1 class="ttl s">{title}</h1>
-    <p class="sub">{'{'}{t('a4Line', { hz: prefs.a4Hz })}{'}'}</p>
-  </div>
+    <p class="sub"><b>{t('tuner')}</b><span>{t('a4Line', { hz: prefs.a4Hz })}</span></p>
+  </header>
 
   <div class="selectors">
     <PillSelect
       label={t('key')}
+      icon="note"
+      grid={4}
       value={String(prefs.key)}
       options={NOTE_NAMES.map((n, i) => ({ value: String(i), label: n }))}
       onchange={(v) => setPref('key', v)}
     />
-    <PillSelect label={t('scale')} value={prefs.scale} options={SCALES.map((s) => ({ value: s.id, label: t(s.label).toLowerCase() }))} onchange={(v) => setPref('scale', v)} />
+    <PillSelect label={t('scale')} icon="scale" value={prefs.scale} options={SCALES.map((s) => ({ value: s.id, label: t(s.label) }))} onchange={(v) => setPref('scale', v)} />
     <PillSelect
       label={t('instrument')}
+      icon="guitar"
       value={prefs.instrument}
       disabled={tuner.recording}
-      options={INSTRUMENTS.map((i) => ({ value: i.id, label: t(i.label).toLowerCase() }))}
+      options={INSTRUMENTS.map((i) => ({ value: i.id, label: t(i.label) }))}
       onchange={(v) => setPref('instrument', v)}
     />
   </div>
@@ -143,8 +149,8 @@
 </main>
 
 <footer class="dock rec-dock">
-  <button id="btn-mic" class="sq lt" aria-pressed={tuner.running} aria-label={t('mic')} onclick={toggleMic}>mic</button>
-  <button id="btn-tone" class="sq lt" class:on={toneOn} aria-pressed={toneOn} aria-label={t('tone')} onclick={toggleTone}>♪</button>
+  <button id="btn-mic" class="sq lt" aria-pressed={tuner.running} aria-label={t('mic')} title={t('mic')} onclick={toggleMic}><Icon name={tuner.running ? 'mic' : 'micOff'} size={22} /></button>
+  <button id="btn-tone" class="sq lt" class:on={toneOn} aria-pressed={toneOn} aria-label={t('tone')} title={t('tone')} onclick={toggleTone}><Icon name="speaker" size={22} /></button>
   <button id="btn-record" class="cta" class:stop={tuner.recording} disabled={tuner.starting} onclick={toggleRecord}>
     <span class="dot" aria-hidden="true"></span>
     <span>{tuner.recording ? `${t('stop')} · ${stopwatch(elapsed)}` : t('record')}</span>

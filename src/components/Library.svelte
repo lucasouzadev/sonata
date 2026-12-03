@@ -1,9 +1,10 @@
 <script lang="ts">
   /** Tela inicial: a biblioteca em linhas de terminal, projetos primeiro e gravações depois. */
-  import { app, projectFromRecording, projectMatches, sortedRecordings, toast, totalSize } from '../lib/app.svelte';
+  import { app, projectById, projectFromRecording, projectMatches, sortedRecordings, toast, totalSize } from '../lib/app.svelte';
   import { t } from '../lib/i18n';
   import { isNative } from '../lib/library';
   import { prefs, applyPrefs } from '../lib/tuner.svelte';
+  import Icon from './Icon.svelte';
   import Menu, { type MenuItem } from './Menu.svelte';
   import ProjectCard from './ProjectCard.svelte';
   import RecordingCard from './RecordingCard.svelte';
@@ -37,11 +38,11 @@
   function projectMenu(id: string, anchor: HTMLElement) {
     menu = {
       anchor,
-      label: t('more'),
+      label: projectById(id)?.name ?? t('more'),
       items: [
-        { label: t('renameProjectAction'), onselect: () => onrenameproject(id) },
-        { label: t('changeReference'), onselect: () => (app.referenceSheet = id) },
-        { label: t('deleteProject'), danger: true, onselect: () => ondeleteproject(id) },
+        { label: t('renameProjectAction'), icon: 'pencil', onselect: () => onrenameproject(id) },
+        { label: t('changeReference'), icon: 'target', onselect: () => (app.referenceSheet = id) },
+        { label: t('deleteProject'), icon: 'trash', danger: true, onselect: () => ondeleteproject(id) },
       ],
     };
   }
@@ -57,7 +58,7 @@
     });
     menu = {
       anchor,
-      label: t('more'),
+      label: t('sortBy'),
       items: [opt(t('sortNewest'), 'newest'), opt(t('sortOldest'), 'oldest'), opt(t('sortName'), 'name'), opt(t('sortLongest'), 'longest')],
     };
   }
@@ -65,11 +66,12 @@
   function cardMenu(id: string, anchor: HTMLElement) {
     menu = {
       anchor,
-      label: t('more'),
+      label: app.recordings.find((r) => r.id === id)?.title ?? t('more'),
       items: [
-        { label: t('renameAction'), onselect: () => (app.renaming = id) },
+        { label: t('renameAction'), icon: 'pencil', onselect: () => (app.renaming = id) },
         {
           label: t('useAsReference'),
+          icon: 'target',
           onselect: async () => {
             const p = await projectFromRecording(id);
             if (p) {
@@ -78,7 +80,7 @@
             }
           },
         },
-        { label: t('delete'), danger: true, onselect: () => (app.deleting = id) },
+        { label: t('delete'), icon: 'trash', danger: true, onselect: () => (app.deleting = id) },
       ],
     };
   }
@@ -87,43 +89,37 @@
 </script>
 
 <main class="scroll library">
-  <div class="bar">
-    <span class="grow"></span>
-    <button class="br" onclick={() => (profileOpen = true)}><span class="t">{t('profile').toLowerCase()}</span></button>
-  </div>
-  <div class="hd">
-    <p class="pre">{'{'}{t('library').toLowerCase()}{'}'}</p>
-    <h1 class="ttl">Sonata</h1>
-    <p class="sub">{'{'}{t('tagline')}{'}'}</p>
-  </div>
-  {#if app.recordings.length || app.projects.length}
-    <p class="sum">
-      {app.recordings.length === 1 ? t('recordingsCountOne', { size: totalSize() }) : t('recordingsCount', { n: app.recordings.length, size: totalSize() })}{app
-        .projects.length
-        ? ` · ${app.projects.length === 1 ? t('projectsCountOne') : t('projectsCount', { n: app.projects.length })}`
-        : ''}
-    </p>
-  {/if}
+  <header class="hd">
+    <div class="hd-row">
+      <h1 class="ttl">Sonata</h1>
+      <button class="ib" aria-label={t('profile')} onclick={() => (profileOpen = true)}><Icon name="device" size={22} /></button>
+    </div>
+    <p class="sub"><b>{t('library')}</b>{#if app.recordings.length || app.projects.length}<span>{app.recordings.length === 1 ? t('recordingsCountOne', { size: totalSize() }) : t('recordingsCount', { n: app.recordings.length, size: totalSize() })}</span>{/if}</p>
+  </header>
   <div class="srch">
-    <label for="lib-q">{t('search').toLowerCase()}</label>
+    <Icon name="search" size={18} />
     <input
       id="lib-q"
       bind:value={query}
-      type="search"
+      type="text"
+      inputmode="search"
+      enterkeyhint="search"
       autocomplete="off"
+      aria-label={t('search')}
       placeholder={t('searchPlaceholder')}
       onkeydown={(e) => {
         if (e.key === 'Escape') query = '';
       }}
     />
+    {#if query}<button class="ib sm" aria-label={t('close')} onclick={() => (query = '')}><Icon name="close" size={16} /></button>{/if}
   </div>
   <div class="tabs-row">
     <div class="tabs" role="tablist">
-      <button class="br" role="tab" aria-selected={tab === 'recordings'} onclick={() => (tab = 'recordings')}><span class="t">{t('tabRecordings').toLowerCase()}</span></button>
-      <button class="br" role="tab" aria-selected={tab === 'folders'} onclick={() => (tab = 'folders')}><span class="t">{t('tabFolders').toLowerCase()}</span></button>
+      <button class="tab" role="tab" aria-selected={tab === 'recordings'} onclick={() => (tab = 'recordings')}><Icon name="wave" size={16} />{t('tabRecordings')}</button>
+      <button class="tab" role="tab" aria-selected={tab === 'folders'} onclick={() => (tab = 'folders')}><Icon name="folder" size={16} />{t('tabFolders')}</button>
     </div>
     <span class="grow"></span>
-    <button id="btn-sort" class="br cb" bind:this={sortBtn} aria-label={t('more')} onclick={() => sortMenu(sortBtn)}><span class="t">{sortLabel}</span></button>
+    <button id="btn-sort" class="chip" bind:this={sortBtn} aria-haspopup="menu" aria-label={`${t('sortBy')}: ${sortLabel}`} onclick={() => sortMenu(sortBtn)}><Icon name="sort" size={15} /><span class="chip-v">{sortLabel}</span></button>
   </div>
 
   {#if tab === 'folders'}
@@ -137,12 +133,14 @@
     <section class="empty"><p>{t('noResults', { q: query })}</p></section>
   {:else}
     {#if projects.length}
+      <p class="cap">{t('projectsSection')}<span class="cnt">{projects.length}</span></p>
       <div class="list" data-testid="project-grid">
         {#each projects as p (p.id)}
           <ProjectCard project={p} current={app.screen === 'project' && app.projectId === p.id} onopen={() => openProject(p.id)} onmenu={(el) => projectMenu(p.id, el)} />
         {/each}
       </div>
     {/if}
+    {#if list.length}<p class="cap">{t('tabRecordings')}<span class="cnt">{list.length}</span></p>{/if}
     <div class="list" data-testid="library-grid">
       {#each list as rec (rec.id)}
         <RecordingCard
@@ -161,7 +159,7 @@
 
 <footer class="dock">
   <button id="btn-quick" class="cta" onclick={onquick}><span class="dot" aria-hidden="true"></span>{t('quickRecord')}</button>
-  <button id="btn-new-project" class="sq" aria-label={t('newProject')} onclick={() => (app.referenceSheet = 'new')}>+</button>
+  <button id="btn-new-project" class="sq" aria-label={t('newProject')} title={t('newProject')} onclick={() => (app.referenceSheet = 'new')}><Icon name="folderPlus" size={22} /></button>
 </footer>
 
 {#if menu}

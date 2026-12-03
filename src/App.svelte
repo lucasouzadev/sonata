@@ -1,7 +1,6 @@
 <script lang="ts">
   import { unlockWebAudio } from 'sonata-audio';
 
-  import Background from './components/Background.svelte';
   import Ghost from './components/Ghost.svelte';
   import Library from './components/Library.svelte';
   import ProjectView from './components/ProjectView.svelte';
@@ -132,7 +131,6 @@
 
 <div class="crt">
 <div class="app" class:wide data-screen={app.screen}>
-  <Background screen={app.screen} {wide} />
   <div class="panes">
   {#if wide}
     <div class="pane pane-lib">

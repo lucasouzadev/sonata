@@ -211,6 +211,9 @@ const pt = {
   sortShortOldest: 'antigas',
   sortShortName: 'nome',
   sortShortLongest: 'duração',
+  sortBy: 'Ordenar',
+  backTo: 'Voltar para {place}',
+  sizeLine: '{size} neste aparelho',
 };
 
 type Dict = typeof pt;
@@ -424,6 +427,9 @@ const en: Dict = {
   sortShortOldest: 'oldest',
   sortShortName: 'name',
   sortShortLongest: 'longest',
+  sortBy: 'Sort',
+  backTo: 'Back to {place}',
+  sizeLine: '{size} on this device',
 };
 
 export type TextKey = keyof Dict;

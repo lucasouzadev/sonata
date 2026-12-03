@@ -21,10 +21,11 @@
   --on-err: #ffffff;
   --mono: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
   --serif: 'Newsreader', Georgia, 'Times New Roman', serif;
-  --safe-top: env(safe-area-inset-top, 0px);
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --safe-left: env(safe-area-inset-left, 0px);
-  --safe-right: env(safe-area-inset-right, 0px);
+  /* No Android o Capacitor injeta --safe-area-inset-* (WebView < 140 erra o env()). */
+  --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --safe-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+  --safe-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
   --gut: 20px;
   -webkit-tap-highlight-color: transparent;
 }
@@ -52,11 +53,15 @@
   display: none !important;
 }
 
+/*
+ * --page é a cor lisa das barras do sistema: a tela com a varredura do CRT, mais escura
+ * com uma sheet aberta. Vem do JS (lib/theme.svelte.ts) junto com a meta theme-color.
+ */
 html,
 body {
   margin: 0;
   height: 100%;
-  background: var(--scr);
+  background: var(--page, var(--scr));
   color: var(--ink);
   font: 15px/1.5 var(--mono);
   overflow: hidden;
@@ -98,8 +103,7 @@ button:disabled {
   cursor: default;
 }
 
-:focus-visible,
-.pill-select:has(select:focus-visible) {
+:focus-visible {
   outline: 2px dashed var(--ink);
   outline-offset: 3px;
 }
@@ -135,15 +139,6 @@ button:disabled {
   background: repeating-linear-gradient(to bottom, color-mix(in srgb, var(--ink) 5%, transparent) 0 1px, transparent 1px 3px);
 }
 
-.bgc {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 0;
-  pointer-events: none;
-}
-
 .panes {
   position: relative;
   z-index: 1;
@@ -162,7 +157,7 @@ button:disabled {
 @media (min-width: 900px) {
   html,
   body {
-    background: var(--bez);
+    background: var(--page, var(--bez));
   }
   #app {
     padding: 20px max(3vw, 20px);
@@ -237,25 +232,65 @@ button:disabled {
 .bar {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin: -6px 0 6px;
+  gap: 2px;
+  margin: -6px 0 2px;
   min-height: 44px;
 }
 
-.pre {
-  font-weight: 500;
-  letter-spacing: 0.02em;
+.icon {
+  flex: none;
+  display: block;
 }
 
+/* Voltar: seta e para onde volta, no tamanho dos rótulos. */
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding-right: 10px;
+  margin-left: -2px;
+  max-width: 70%;
+  color: var(--mut);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.back .t {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .back:hover {
+    color: var(--ink);
+  }
+}
+
+/* Cabeçalho: o título primeiro, embaixo uma linha só com o lugar e os números. */
 .hd {
-  display: inline-grid;
-  margin: 4px 0 14px;
-  max-width: 100%;
+  display: grid;
+  gap: 8px;
+  margin: 2px 0 18px;
+}
+
+.hd-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hd-row .ib {
+  margin: 2px -10px 0 0;
 }
 
 .ttl {
   font: 600 64px/0.92 var(--serif);
-  font-size: clamp(48px, 14cqw, 72px);
+  font-size: clamp(48px, 15cqw, 72px);
   letter-spacing: -0.03em;
   overflow-wrap: anywhere;
 }
@@ -267,14 +302,27 @@ button:disabled {
 }
 
 .sub {
-  justify-self: end;
-  font-weight: 500;
-  font-size: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 1ch;
+  font-size: 13px;
+  color: var(--mut);
+  font-variant-numeric: tabular-nums;
+}
+
+.sub b {
+  font-weight: 600;
+  color: var(--ink);
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  margin-top: 8px;
-  color: var(--mut);
-  text-align: right;
+  font-size: 12px;
+}
+
+.sub > * + *::before {
+  content: '·';
+  margin-right: 1ch;
+  color: var(--asc);
 }
 
 .sum {
@@ -397,11 +445,64 @@ button:disabled {
 }
 
 .ib {
+  position: relative;
   display: inline-grid;
   place-items: center;
   min-width: 44px;
   min-height: 44px;
   font-weight: 600;
+  color: var(--ink);
+}
+
+.ib.sm {
+  min-width: 36px;
+  min-height: 36px;
+  color: var(--mut);
+}
+
+@media (hover: hover) {
+  .ib:hover {
+    background: color-mix(in srgb, var(--ink) 7%, transparent);
+  }
+}
+
+.badge {
+  position: absolute;
+  top: 9px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--err);
+  box-shadow: 0 0 0 2px var(--scr);
+}
+
+/* Chip: botão que abre um menu (tom, escala, instrumento, ordem). */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px dashed var(--rule);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.chip-v {
+  font-weight: 600;
+}
+
+.chip[aria-expanded='true'] {
+  border-style: solid;
+  border-color: var(--ink);
+}
+
+@media (hover: hover) {
+  .chip:not(:disabled):hover {
+    border-style: solid;
+    border-color: var(--ink);
+  }
 }
 
 .tag {
@@ -457,11 +558,16 @@ button:disabled {
   align-items: center;
   gap: 1ch;
   font-weight: 500;
-  font-size: 13px;
-  letter-spacing: 0.06em;
+  font-size: 12px;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  margin: 8px 0 4px;
+  margin: 14px 0 2px;
   color: var(--mut);
+}
+
+.cap .cnt {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }
 
 .meta {
@@ -490,7 +596,7 @@ button:disabled {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 1ch;
+  gap: 10px;
   min-height: 54px;
   padding: 0 14px;
   background: var(--hl);
@@ -570,18 +676,16 @@ button:disabled {
 .srch {
   display: flex;
   align-items: center;
-  gap: 1ch;
+  gap: 10px;
   min-height: 46px;
-  margin-top: 4px;
-}
-
-.srch label {
+  border-bottom: 1px dashed var(--rule);
   color: var(--mut);
-  flex: none;
 }
 
-.srch label::before {
-  content: '> ';
+.srch:focus-within {
+  border-bottom-style: solid;
+  border-color: var(--ink);
+  color: var(--ink);
 }
 
 .srch input {
@@ -589,38 +693,53 @@ button:disabled {
   font-size: 16px;
   background: transparent;
   border: 0;
-  border-bottom: 1px dashed var(--rule);
-  padding: 6px 0;
+  padding: 8px 0;
   outline: none;
   border-radius: 0;
+  color: var(--ink);
   -webkit-appearance: none;
   appearance: none;
 }
 
-.srch input:focus {
-  border-bottom-style: solid;
-  border-color: var(--ink);
-}
-
 .srch input::placeholder {
-  color: var(--asc);
+  color: var(--mut);
+  opacity: 0.7;
 }
 
 .tabs-row {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 4px;
+  margin: 10px 0 2px;
 }
 
 .tabs {
   display: flex;
-  gap: 10px;
+  gap: 4px;
   align-items: center;
 }
 
-.tabs-row .cb {
-  font-size: 13px;
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 10px 0 8px;
+  font-weight: 500;
+  color: var(--mut);
+  white-space: nowrap;
+}
+
+.tab[aria-selected='true'] {
+  background: var(--hl);
+  color: var(--on-hl);
+  font-weight: 600;
+}
+
+@media (hover: hover) {
+  .tab[aria-selected='false']:hover {
+    color: var(--ink);
+  }
 }
 
 .list {
@@ -672,6 +791,27 @@ button:disabled {
   margin-top: 2px;
 }
 
+/* Linha com ícone à esquerda: o ícone diz o que é (projeto, gravação) no lugar do "> ". */
+.lrow.ic {
+  gap: 0;
+}
+
+.lrow.ic .lead {
+  flex: none;
+  width: 30px;
+  padding-top: 14px;
+  color: var(--mut);
+  pointer-events: none;
+}
+
+.lrow.ic .ln .k::before {
+  content: none;
+}
+
+.lrow.ic .meta {
+  padding-left: 0;
+}
+
 .empty {
   padding: 28px 0 12px;
   display: grid;
@@ -701,27 +841,8 @@ button:disabled {
 .selectors {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 14px;
-  margin: -4px 0 2px;
-}
-
-.pill-select {
-  position: relative;
-  cursor: pointer;
-}
-
-.pill-select select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
-  font-size: 16px;
-}
-
-.pill-select.disabled {
-  opacity: 0.45;
+  gap: 8px;
+  margin: -4px 0 6px;
 }
 
 .recl {
@@ -1148,35 +1269,90 @@ button:disabled {
   display: grid;
 }
 
-.menu button {
-  min-height: 44px;
+.menu.grid {
+  grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.mi {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 8px;
+  margin: 0 -8px;
+  width: calc(100% + 16px);
   text-align: left;
 }
 
-.menu button .v {
-  color: var(--ink);
+.mi .icon {
+  color: var(--mut);
+}
+
+.mi-l {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mi.mk {
+  background: var(--hl);
+  color: var(--on-hl);
+  font-weight: 600;
+}
+
+.mi.mk .icon {
+  color: var(--on-hl);
+}
+
+.mi.danger,
+.mi.danger .icon {
+  color: var(--err);
+}
+
+.menu.grid .mi {
+  margin: 0;
+  width: 100%;
+  justify-content: center;
+  min-height: 52px;
+  border: 1px dashed var(--rule);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.menu.grid .mi.mk {
+  border-color: transparent;
+}
+
+.mi:focus-visible {
+  outline-offset: -2px;
 }
 
 @media (hover: hover) {
-  .menu button:not(.mk):hover .k {
-    text-decoration: underline dashed;
-    text-underline-offset: 4px;
+  .mi:not(.mk):hover {
+    background: color-mix(in srgb, var(--ink) 7%, transparent);
   }
 }
 
-.menu button.danger .k {
-  color: var(--err);
-}
-
-.menu button.danger .v {
-  color: var(--err);
+.menu-cap {
+  margin: 0 0 4px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .grabber {
-  text-align: center;
-  color: var(--mut);
-  line-height: 1;
-  margin-bottom: -4px;
+  justify-self: center;
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--rule);
+  opacity: 0.6;
+  margin: 2px 0 -2px;
 }
 
 .sheet h2 {
@@ -1464,15 +1640,19 @@ button:disabled {
 }
 
 .ref-row {
-  display: block;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
   width: 100%;
-  padding: 8px 0;
-  min-height: 52px;
+  padding: 10px 0;
+  min-height: 56px;
   text-align: left;
 }
 
 .ref-icon {
-  display: none;
+  flex: none;
+  color: var(--mut);
+  padding-top: 1px;
 }
 
 .ref-text {
@@ -1487,13 +1667,7 @@ button:disabled {
   text-overflow: ellipsis;
 }
 
-.ref-text strong::before {
-  content: '> ';
-  color: var(--mut);
-}
-
 .ref-text small {
-  padding-left: 2ch;
   font-size: 12.5px;
   color: var(--mut);
   font-variant-numeric: tabular-nums;
@@ -1509,7 +1683,7 @@ button:disabled {
 .ref-back {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   justify-self: start;
   min-height: 40px;
   font-weight: 600;

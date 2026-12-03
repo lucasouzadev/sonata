@@ -1,6 +1,7 @@
 # Checagem sem segredos: compila a web e o plugin, roda os testes do detector
 # abre o afinador no Chrome com um microfone falso e roda o E2E do app inteiro.
-# Capturas nos artefatos web-smoke e e2e.
+# Capturas nos artefatos web-smoke, e2e e webkit; num push na main elas também vão
+# para o branch "telas" (só imagens, refeito a cada push), para abrir sem baixar nada.
 name: check
 on:
   push: { branches: [main] }
@@ -29,9 +30,38 @@ jobs:
       - name: E2E do app inteiro (afinador, gravações, projetos, takes)
         if: always()
         run: CHROME_PATH="$(command -v google-chrome || command -v chromium)" python3 ci/e2e.py "$RUNNER_TEMP/e2e"
+      - name: Telas no WebKit (iPhone e desktop), cor das barras e menus
+        if: always()
+        run: |
+          python3 -m playwright install --with-deps webkit
+          python3 ci/webkit_shots.py "$RUNNER_TEMP/webkit"
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: webkit, path: "${{ runner.temp }}/webkit/", retention-days: 7, if-no-files-found: ignore }
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: e2e, path: "${{ runner.temp }}/e2e/", retention-days: 7, if-no-files-found: ignore }
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: web-smoke, path: "${{ runner.temp }}/web-smoke/", retention-days: 7, if-no-files-found: ignore }
+
+  # Publica as capturas no branch "telas" (sem histórico, só PNGs e o resumo).
+  telas:
+    needs: web
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { path: telas }
+      - name: Empurrar para o branch telas
+        env: { SHA: "${{ github.sha }}", REPO: "${{ github.repository }}", TOKEN: "${{ github.token }}" }
+        run: |
+          cd telas
+          rm -rf web-smoke
+          printf '# Telas do commit %s\n\nGeradas pelo workflow check: e2e (Chrome, 390 e 1280 px) e webkit (iPhone 15 e desktop).\n' "$SHA" > README.md
+          git init -q -b telas
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com add -A
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Telas de $SHA"
+          git push -qf "https://x-access-token:${TOKEN}@github.com/${REPO}.git" telas

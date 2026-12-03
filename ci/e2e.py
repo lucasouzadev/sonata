@@ -136,7 +136,7 @@ def back(page: Page) -> None:
 
 
 def menu_pick(page: Page, label_part: str) -> None:
-    page.locator("[role=menuitem]", has_text=label_part).first.click()
+    page.locator("[role^=menuitem]", has_text=label_part).first.click()
     page.wait_for_timeout(400)
 
 
@@ -232,10 +232,15 @@ def part_tuner(p) -> None:
 
     @step(P, "Pílula de tom muda o tom (Sol)")
     def _():
-        sel = page.locator(".pill-select select").first
-        sel.select_option("7")
+        pill = page.locator(".pill-select").first
+        pill.click()
+        page.wait_for_selector("dialog[open] [role=menuitemradio]")
         page.wait_for_timeout(300)
-        check(sel.input_value() == "7", "tom não mudou")
+        snap(page, "02b-menu-tom")
+        check(page.locator("select").count() == 0, "ainda há seletor nativo")
+        page.locator("dialog[open] [role=menuitemradio]", has_text="G").first.click()
+        page.wait_for_timeout(300)
+        check(pill.get_attribute("data-value") == "7", f"tom: {pill.get_attribute('data-value')}")
 
     @step(P, "Gravar 4 s abre a gravação com a nota A3")
     def _():
@@ -306,7 +311,8 @@ def part_tuner(p) -> None:
         menu_pick(page, "Por nome")
         page.click("#btn-sort")
         page.wait_for_timeout(300)
-        checked = page.locator("[role=menuitem].mk", has_text="Por nome").count()
+        snap(page, "03b-menu-ordem")
+        checked = page.locator("[role^=menuitem][aria-checked=true]", has_text="Por nome").count()
         page.keyboard.press("Escape")
         page.wait_for_timeout(300)
         check(checked == 1, "opção não marcada")
@@ -583,6 +589,11 @@ def part_import(p) -> None:
         snap(page, "23-projeto-desktop")
         back(page)
         snap(page, "24-biblioteca-desktop")
+        page.click("#btn-sort")
+        page.wait_for_timeout(300)
+        snap(page, "25-popover-desktop")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(300)
         page.set_viewport_size({"width": 390, "height": 844})
         check(cols == 2, f"{cols} colunas")
 

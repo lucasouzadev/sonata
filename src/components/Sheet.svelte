@@ -5,6 +5,8 @@
    */
   import type { Snippet } from 'svelte';
 
+  import { sheetOpened } from '../lib/theme.svelte';
+
   let {
     open,
     onclose,
@@ -17,9 +19,18 @@
   let body = $state<HTMLDivElement>();
   let y0 = 0;
 
+  // Conta esta sheet como aberta para as barras do sistema escurecerem junto com o véu.
+  let shown = false;
   $effect(() => {
     if (open && !dlg.open) dlg.showModal();
     else if (!open && dlg.open) dlg.close();
+    if (open !== shown) {
+      shown = open;
+      sheetOpened(open);
+    }
+  });
+  $effect(() => () => {
+    if (shown) sheetOpened(false);
   });
 </script>
 

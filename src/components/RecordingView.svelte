@@ -9,6 +9,7 @@
   import { scoreTone } from '../lib/theme.svelte';
   import { centsOff, noteName, type PitchTrack } from '../lib/pitch';
   import GuideChart from './GuideChart.svelte';
+  import Icon from './Icon.svelte';
   import Menu, { type MenuItem } from './Menu.svelte';
   import PitchChart from './PitchChart.svelte';
   import Sheet from './Sheet.svelte';
@@ -48,10 +49,11 @@
   }
 
   function menuItems(): MenuItem[] {
-    const items: MenuItem[] = [{ label: t('renameAction'), onselect: () => (app.renaming = rec.id) }];
+    const items: MenuItem[] = [{ label: t('renameAction'), icon: 'pencil', onselect: () => (app.renaming = rec.id) }];
     if (!rec.projectId)
       items.push({
         label: t('useAsReference'),
+        icon: 'target',
         onselect: async () => {
           const p = await projectFromRecording(rec.id);
           if (!p) return;
@@ -61,7 +63,7 @@
           toast(t('referenceSet'));
         },
       });
-    items.push({ label: t('delete'), danger: true, onselect: () => (app.deleting = rec.id) });
+    items.push({ label: t('delete'), icon: 'trash', danger: true, onselect: () => (app.deleting = rec.id) });
     return items;
   }
 
@@ -146,12 +148,13 @@
   const mainValue = $derived(isTake ? (score !== null ? score : null) : s && s.voiced ? s.pctInTune : null);
   const mainLabel = $derived(isTake ? t('hits') : t('inTune'));
   const mainTone = $derived(mainValue === null ? '' : scoreTone(mainValue));
+  const backPlace = $derived(project ? project.name : t('library'));
   const emptyLine = $derived(isTake ? (analyzing ? t('analyzing') : t('noCompare')) : t('noNotes'));
 </script>
 
 <main class="scroll take-main">
   <div class="bar">
-    <button class="br back round" onclick={onback}><span class="t">&lt; {t('back').toLowerCase()}</span></button>
+    <button class="back round" onclick={onback} aria-label={t('backTo', { place: backPlace })}><Icon name="back" size={18} /><span class="t">{backPlace}</span></button>
     <span class="grow"></span>
     <button
       id="btn-more"
@@ -161,15 +164,14 @@
       onclick={() =>
         (menu = {
           anchor: moreBtn,
-          items: [...menuItems(), { label: t('details'), onselect: () => (infoOpen = true) }],
-        })}>···</button
+          items: [...menuItems().slice(0, -1), { label: t('details'), icon: 'info', onselect: () => (infoOpen = true) }, ...menuItems().slice(-1)],
+        })}><Icon name="more" /></button
     >
   </div>
-  <div class="hd">
-    <p class="pre">{'{'}{project && isTake ? project.name.toLowerCase() : t('recordingPre')}{'}'}</p>
+  <header class="hd">
     <h1 class="ttl s">{rec.title}</h1>
-    <p class="sub">{'{'} {dateTime(rec.createdAt)} · {duration(rec.durationMs)} {'}'}</p>
-  </div>
+    <p class="sub"><b>{isTake ? t('takesLabel').replace(/s$/, '') : t('recordingPre')}</b><span>{dateTime(rec.createdAt)}</span><span>{duration(rec.durationMs)}</span></p>
+  </header>
 
   <section class="take gx" data-testid="take">
     <div class="chart-col">
@@ -252,13 +254,13 @@
 {/if}
 
 <footer class="dock take-dock">
-  <button id="btn-play" class="cta" disabled={!url} onclick={play}>{playing ? `❚❚ ${t('pause')}` : `▶ ${t('play')}`}</button>
-  <button class="sq" disabled={!url} aria-label={t('stop')} onclick={stop}>■</button>
-  <button id="btn-new-take" class="sq lt" aria-label={t('newTake')} onclick={onnew}>+</button>
+  <button id="btn-play" class="cta" disabled={!url} onclick={play}><Icon name={playing ? 'pause' : 'play'} size={20} />{playing ? t('pause') : t('play')}</button>
+  <button class="sq" disabled={!url} aria-label={t('stop')} title={t('stop')} onclick={stop}><Icon name="stop" size={20} /></button>
+  <button id="btn-new-take" class="sq lt" aria-label={t('newTake')} title={t('newTake')} onclick={onnew}><Icon name="record" size={22} /></button>
 </footer>
 
 {#if menu}
-  <Menu anchor={menu.anchor} items={menu.items} label={t('more')} onclose={() => (menu = null)} />
+  <Menu anchor={menu.anchor} items={menu.items} label={rec.title} onclose={() => (menu = null)} />
 {/if}
 
 <Sheet open={infoOpen} label={t('details')} onclose={() => (infoOpen = false)}>

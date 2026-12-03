@@ -1,17 +1,27 @@
 <script lang="ts">
   /**
-   * Lista de ações: popover ancorado no botão em telas largas com mouse,
-   * sheet que sobe do rodapé no celular.
+   * Menu próprio do Sonata (nunca o seletor do sistema): popover ancorado no botão em
+   * telas largas com mouse, sheet que sobe do rodapé no celular. Cada item pode ter
+   * ícone e marca de escolhido; `grid` mostra as opções em colunas (as 12 notas).
    */
+  import { sheetOpened } from '../lib/theme.svelte';
+  import Icon, { type IconName } from './Icon.svelte';
+
   export interface MenuItem {
     label: string;
     onselect: () => void;
     danger?: boolean;
     checked?: boolean;
+    icon?: IconName;
   }
 
-  let { anchor, items, onclose, label }: { anchor: HTMLElement | null; items: MenuItem[]; onclose: () => void; label: string } =
-    $props();
+  let {
+    anchor,
+    items,
+    onclose,
+    label,
+    grid = 0,
+  }: { anchor: HTMLElement | null; items: MenuItem[]; onclose: () => void; label: string; grid?: number } = $props();
 
   let dlg: HTMLDialogElement;
   let style = $state('');
@@ -20,14 +30,33 @@
   $effect(() => {
     if (wide && anchor) {
       const r = anchor.getBoundingClientRect();
-      const left = Math.min(window.innerWidth - 248, Math.max(8, r.right - 240));
-      style = `top:${Math.round(r.bottom + 8)}px;left:${Math.round(left)}px`;
+      const w = grid ? 300 : 280;
+      const left = Math.min(window.innerWidth - w - 8, Math.max(8, r.right - w));
+      // Abre para cima quando não cabe embaixo.
+      const below = window.innerHeight - r.bottom > 340;
+      style = below
+        ? `top:${Math.round(r.bottom + 6)}px;left:${Math.round(left)}px`
+        : `bottom:${Math.round(window.innerHeight - r.top + 6)}px;left:${Math.round(left)}px`;
     }
     dlg.showModal();
+    // Foco no item escolhido, para o teclado continuar dali.
+    (dlg.querySelector<HTMLElement>('[aria-checked="true"]') ?? dlg.querySelector<HTMLElement>('.mi'))?.focus({ preventScroll: true });
+    if (!wide) sheetOpened(true);
     return () => {
       if (dlg.open) dlg.close();
+      if (!wide) sheetOpened(false);
     };
   });
+
+  function onkeydown(e: KeyboardEvent) {
+    const all = [...dlg.querySelectorAll<HTMLElement>('.mi')];
+    const i = all.indexOf(document.activeElement as HTMLElement);
+    const step = grid && (e.key === 'ArrowDown' || e.key === 'ArrowUp') ? grid : 1;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') all[Math.min(all.length - 1, i + step)]?.focus();
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') all[Math.max(0, i - step)]?.focus();
+    else return;
+    e.preventDefault();
+  }
 </script>
 
 <dialog
@@ -35,6 +64,7 @@
   class={wide ? 'popover' : 'sheet'}
   {style}
   aria-label={label}
+  {onkeydown}
   oncancel={(e) => {
     e.preventDefault();
     onclose();
@@ -44,14 +74,15 @@
   }}
 >
   <div class={wide ? 'popover-body' : 'sheet-body'}>
-    {#if !wide}<div class="grabber" aria-hidden="true">────</div>{/if}
-    <p class="cap">{label.toLowerCase()}</p>
-    <ul class="menu" role="menu">
+    {#if !wide}<div class="grabber" aria-hidden="true"></div>{/if}
+    <p class="cap menu-cap">{label}</p>
+    <ul class="menu" class:grid={grid > 0} style={grid ? `--cols:${grid}` : undefined} role="menu">
       {#each items as item (item.label)}
         <li role="none">
           <button
-            role="menuitem"
-            class="ln"
+            role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+            aria-checked={item.checked === undefined ? undefined : item.checked}
+            class="mi"
             class:danger={item.danger}
             class:mk={item.checked}
             onclick={() => {
@@ -59,8 +90,9 @@
               item.onselect();
             }}
           >
-            <span class="k">{item.label.toLowerCase()}</span><span class="d"></span>
-            <span class="v" aria-hidden="true">{item.checked ? '*' : item.danger ? '!' : ''}</span>
+            {#if item.icon}<Icon name={item.icon} size={18} />{/if}
+            <span class="mi-l">{item.label}</span>
+            {#if item.checked && !grid}<Icon name="check" size={16} stroke={2} />{/if}
           </button>
         </li>
       {/each}
