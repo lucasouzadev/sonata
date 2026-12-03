@@ -13,12 +13,18 @@ tap() {
   adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 || { echo "sem árvore de UI"; return 1; }
   xy=$(python3 -I - "$OUT/ui.xml" "$1" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
-label = sys.argv[2]
+label = sys.argv[2].casefold()
+seen = []
 for n in ET.parse(sys.argv[1]).iter("node"):
-    if label in (n.get("text", ""), n.get("content-desc", "")):
+    name = (n.get("text") or n.get("content-desc") or "").strip()
+    if name:
+        seen.append(name)
+    if label in name.casefold():
         a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds", "")))
         print((a + c) // 2, (b + d) // 2)
         break
+else:
+    print("rótulos na tela: " + " | ".join(seen[:40]), file=sys.stderr)
 PY
 )
   if [ -z "$xy" ]; then echo "não achei '$1' na tela"; return 1; fi
@@ -36,7 +42,7 @@ shot 1-inicio
 if tap "Iniciar"; then sleep 8; fi
 shot 2-afinando
 
-if tap "Latência"; then sleep 2; shot 3-latencia; adb shell input keyevent KEYCODE_BACK; sleep 1; fi
+if tap "Latência"; then sleep 2; shot 3-latencia; tap "Fechar" || true; sleep 1; fi
 if tap "Ajustes"; then sleep 2; shot 4-ajustes; fi
 
 adb logcat -d > "$OUT/logcat.txt" || true
