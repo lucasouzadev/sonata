@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Instala o APK no emulador, abre o afinador e tira capturas de tela.
+# Uso: bash ci/android_capture.sh <apk> <pasta de saída>
+set -euo pipefail
+APK="$1"; OUT="$2"; APP=app.sonata.poc
+mkdir -p "$OUT"
+
+shot() { adb exec-out screencap -p > "$OUT/$1.png"; echo "captura: $1.png"; }
+
+# Toca no elemento cujo texto ou rótulo de acessibilidade é $1 (lido do uiautomator).
+tap() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 || { echo "sem árvore de UI"; return 1; }
+  xy=$(python3 -I - "$OUT/ui.xml" "$1" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+label = sys.argv[2]
+for n in ET.parse(sys.argv[1]).iter("node"):
+    if label in (n.get("text", ""), n.get("content-desc", "")):
+        a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds", "")))
+        print((a + c) // 2, (b + d) // 2)
+        break
+PY
+)
+  if [ -z "$xy" ]; then echo "não achei '$1' na tela"; return 1; fi
+  # shellcheck disable=SC2086
+  adb shell input tap $xy
+}
+
+adb install -r "$APK"
+adb shell pm grant "$APP" android.permission.RECORD_AUDIO || true
+adb logcat -c || true
+adb shell am start -W -n "$APP/.MainActivity"
+sleep 15
+shot 1-inicio
+
+if tap "Iniciar"; then sleep 8; fi
+shot 2-afinando
+
+if tap "Latência"; then sleep 2; shot 3-latencia; adb shell input keyevent KEYCODE_BACK; sleep 1; fi
+if tap "Ajustes"; then sleep 2; shot 4-ajustes; fi
+
+adb logcat -d > "$OUT/logcat.txt" || true
+rm -f "$OUT/ui.xml"
+{
+  echo "## Capturas no emulador Android"
+  echo "- Imagens no artefato **sonata-android-capturas**: $(cd "$OUT" && echo ./*.png)"
+  echo "- O emulador não tem microfone de verdade, então o afinador não mostra nota."
+} >> "${GITHUB_STEP_SUMMARY:-/dev/null}"

@@ -134,7 +134,7 @@ Três workflows em `.github/workflows/`, baseados no `ci-device-lab` do agent-ki
 | Workflow | Quando roda | O que entrega |
 | --- | --- | --- |
 | `check` | A cada push na `main` e em pull requests | Compila web e plugin, roda os testes do detector e abre o afinador no Chrome com um microfone falso tocando Lá 3 +8 cents. Resumo com a nota detectada e capturas de tela no artefato **web-smoke**. |
-| `android-apk` | Só manual (**Run workflow**) | Roda os testes do plugin em Kotlin e gera **sonata-debug.apk** no artefato **sonata-android**, para instalar no celular. |
+| `android-apk` | Só manual (**Run workflow**) | Roda os testes do plugin em Kotlin e gera **sonata-debug.apk** no artefato **sonata-android**, para instalar no celular. Depois abre o APK num emulador Android (API 35) e salva capturas de tela no artefato **sonata-android-capturas**. |
 | `ios-simulator` | Só manual (**Run workflow**) | Compila o app com o plugin em Swift para o simulador (sem conta Apple), abre no simulador e salva uma captura no artefato **sonata-ios**. Não instala num iPhone de verdade. |
 
 Para rodar um manual: aba **Actions** › escolha o workflow › **Run workflow**. O resultado aparece no resumo da execução, e os arquivos ficam em **Artifacts** por 7 dias.
