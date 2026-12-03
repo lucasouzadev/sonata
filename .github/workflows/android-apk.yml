@@ -19,7 +19,9 @@ jobs:
         with: { node-version: 22, cache: npm }
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with: { distribution: temurin, java-version: 21 }
-      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+      # O Android SDK já vem na imagem do runner (ANDROID_HOME). O setup-android v3 quebra no
+      # ubuntu-26.04 porque tenta instalar o pacote 'tools', que não existe mais.
+      - run: echo "ANDROID_HOME=$ANDROID_HOME" && ls "$ANDROID_HOME/platforms"
       - run: npm ci
       - name: Compilar a web e sincronizar com o Android
         run: npm run build && npx cap sync android
