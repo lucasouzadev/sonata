@@ -154,10 +154,10 @@
       {/if}
     </div>
   {:else if mode === 'link'}
-    <form class="stack" onsubmit={onlink}>
+    <form class="stack" novalidate onsubmit={onlink}>
       <button type="button" class="ref-back" onclick={() => (mode = 'menu')}><Icon name="back" size={16} />{t('refLink')}</button>
       <!-- svelte-ignore a11y_autofocus -->
-      <input class="field" type="url" inputmode="url" autocomplete="off" bind:value={link} placeholder={t('linkPlaceholder')} aria-label={t('refLink')} autofocus />
+      <input class="field" type="url" inputmode="url" autocomplete="off" bind:value={link} oninput={() => (error = null)} placeholder={t('linkPlaceholder')} aria-label={t('refLink')} autofocus />
       <button type="submit" class="pill primary" disabled={!link.trim()}>{t('download')}</button>
     </form>
   {:else}

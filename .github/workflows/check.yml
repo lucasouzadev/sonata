@@ -1,5 +1,6 @@
 # Checagem sem segredos: compila a web e o plugin, roda os testes do detector
-# e abre o afinador no Chrome com um microfone falso. Capturas no artefato web-smoke.
+# abre o afinador no Chrome com um microfone falso e roda o E2E do app inteiro.
+# Capturas nos artefatos web-smoke e e2e.
 name: check
 on:
   push: { branches: [main] }
@@ -25,6 +26,12 @@ jobs:
         run: |
           python3 -m pip install --quiet playwright==1.55.0
           CHROME_PATH="$(command -v google-chrome || command -v chromium)" python3 ci/web_smoke.py "$RUNNER_TEMP/web-smoke"
+      - name: E2E do app inteiro (afinador, gravações, projetos, takes)
+        if: always()
+        run: CHROME_PATH="$(command -v google-chrome || command -v chromium)" python3 ci/e2e.py "$RUNNER_TEMP/e2e"
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: e2e, path: "${{ runner.temp }}/e2e/", retention-days: 7, if-no-files-found: ignore }
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: web-smoke, path: "${{ runner.temp }}/web-smoke/", retention-days: 7, if-no-files-found: ignore }
