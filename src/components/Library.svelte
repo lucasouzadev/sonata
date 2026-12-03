@@ -1,15 +1,20 @@
 <script lang="ts">
   /** Tela inicial: todas as gravações ("All Project" da referência). */
-  import { app, sortedRecordings, toast, totalSize } from '../lib/app.svelte';
+  import { app, projectFromRecording, projectMatches, sortedRecordings, toast, totalSize } from '../lib/app.svelte';
   import { t } from '../lib/i18n';
   import { isNative } from '../lib/library';
   import { prefs, applyPrefs } from '../lib/tuner.svelte';
   import Icon from './Icon.svelte';
   import Menu, { type MenuItem } from './Menu.svelte';
+  import ProjectCard from './ProjectCard.svelte';
   import RecordingCard from './RecordingCard.svelte';
   import Sheet from './Sheet.svelte';
 
-  let { onquick }: { onquick: () => void } = $props();
+  let {
+    onquick,
+    onrenameproject,
+    ondeleteproject,
+  }: { onquick: () => void; onrenameproject: (id: string) => void; ondeleteproject: (id: string) => void } = $props();
 
   let tab = $state<'recordings' | 'folders'>('recordings');
   let searching = $state(false);
@@ -19,6 +24,25 @@
   let profileOpen = $state(false);
 
   const list = $derived(sortedRecordings(query));
+  const projects = $derived(projectMatches(query));
+  const empty = $derived(app.recordings.length === 0 && app.projects.length === 0);
+
+  function openProject(id: string) {
+    app.projectId = id;
+    app.screen = 'project';
+  }
+
+  function projectMenu(id: string, anchor: HTMLElement) {
+    menu = {
+      anchor,
+      label: t('more'),
+      items: [
+        { label: t('renameProjectAction'), onselect: () => onrenameproject(id) },
+        { label: t('changeReference'), onselect: () => (app.referenceSheet = id) },
+        { label: t('deleteProject'), danger: true, onselect: () => ondeleteproject(id) },
+      ],
+    };
+  }
 
   function openSearch() {
     searching = true;
@@ -47,6 +71,16 @@
       label: t('more'),
       items: [
         { label: t('renameAction'), onselect: () => (app.renaming = id) },
+        {
+          label: t('useAsReference'),
+          onselect: async () => {
+            const p = await projectFromRecording(id);
+            if (p) {
+              openProject(p.id);
+              toast(t('referenceSet'));
+            }
+          },
+        },
         { label: t('delete'), danger: true, onselect: () => (app.deleting = id) },
       ],
     };
@@ -102,15 +136,24 @@
 
   {#if tab === 'folders'}
     <section class="empty"><p>{t('foldersSoon')}</p></section>
-  {:else if app.loaded && app.recordings.length === 0}
+  {:else if app.loaded && empty}
     <section class="empty">
       <span class="empty-disc" aria-hidden="true"><span class="disc"><span class="disc-label"></span></span></span>
       <h2>{t('emptyTitle')}</h2>
       <p>{t('emptyBody')}</p>
     </section>
-  {:else if app.loaded && list.length === 0}
+  {:else if app.loaded && list.length === 0 && projects.length === 0}
     <section class="empty"><p>{t('noResults', { q: query })}</p></section>
   {:else}
+    {#if projects.length}
+      <h2 class="section-title">{t('projectsSection')}</h2>
+      <div class="grid" data-testid="project-grid">
+        {#each projects as p (p.id)}
+          <ProjectCard project={p} onopen={() => openProject(p.id)} onmenu={(el) => projectMenu(p.id, el)} />
+        {/each}
+      </div>
+      {#if list.length}<h2 class="section-title">{t('recordingsSection')}</h2>{/if}
+    {/if}
     <div class="grid" data-testid="library-grid">
       {#each list as rec (rec.id)}
         <RecordingCard
@@ -136,7 +179,7 @@
     <span class="mini-disc" aria-hidden="true"><span class="disc-label"></span></span>
     <span class="qp-text"><strong>{t('quickRecord')}</strong><small>{t('quickRecordSub')}</small></span>
   </button>
-  <button class="round big" aria-label={t('newProjectSoon')} onclick={() => toast(t('newProjectSoon'))}><Icon name="plus" size={22} /></button>
+  <button id="btn-new-project" class="round big" aria-label={t('newProject')} onclick={() => (app.referenceSheet = 'new')}><Icon name="plus" size={22} /></button>
 </footer>
 
 {#if menu}

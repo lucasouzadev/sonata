@@ -2,7 +2,7 @@
   /** Tela de gravação (terceira tela da referência), com o afinador morando na roda. */
   import { unlockWebAudio } from 'sonata-audio';
 
-  import { toast } from '../lib/app.svelte';
+  import { app, projectById, takesOf, toast } from '../lib/app.svelte';
   import { stopwatch } from '../lib/format';
   import { t } from '../lib/i18n';
   import { INSTRUMENTS, NOTE_NAMES, SCALES } from '../lib/music';
@@ -24,6 +24,15 @@
   import SettingsSheet from './SettingsSheet.svelte';
 
   let { onback }: { onback: () => void } = $props();
+
+  /** Gravando dentro de um projeto: o título diz se é a referência ou qual take. */
+  const title = $derived.by(() => {
+    const tg = app.recordTarget;
+    const p = projectById(tg?.projectId ?? null);
+    if (!tg || !p) return t('quickRecord');
+    if (tg.role === 'reference') return `${p.name} · ${t('recordingReference')}`;
+    return t('recordingTake', { project: p.name, take: t('takeTitle', { n: takesOf(p.id).length + 1 }) });
+  });
 
   let status = $state('');
   let elapsed = $state(0);
@@ -94,7 +103,7 @@
 <header class="bar">
   <button class="round" aria-label={t('back')} onclick={onback}><Icon name="back" /></button>
   <div class="title">
-    <h1>{t('quickRecord')}</h1>
+    <h1>{title}</h1>
     <p>{t('a4Line', { hz: prefs.a4Hz })}{tuner.recording ? ` · ${stopwatch(elapsed)}` : ''}</p>
   </div>
   <div class="bar-right">

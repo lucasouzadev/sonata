@@ -4,15 +4,31 @@ Afinador que grava. App Capacitor: a tela é web (Svelte 5 + TypeScript), a capt
 
 ## Telas (seguem a UI de referência)
 
-1. **Biblioteca (tela inicial):** avatar, título, busca e menu de ordem no topo; abas Gravações/Pastas em pílula; grade com capa de pasta colorida e disco; **Gravação rápida** em pílula preta e botão + embaixo. Pastas e projetos ainda não existem (a aba e o + avisam).
+1. **Biblioteca (tela inicial):** avatar, título, busca e menu de ordem no topo; abas Gravações/Pastas em pílula; grade com capa de pasta colorida e disco; **Gravação rápida** em pílula preta e botão + embaixo. Os projetos aparecem primeiro, com o melhor take e uma mini linha de progresso na capa; o **+** cria um projeto. A aba Pastas ainda avisa que vem depois.
 2. **Gravação:** voltar, título com o Lá de referência, alerta de erros de afinação e ajustes; pílulas de tom, escala e instrumento (o instrumento escolhe a janela de análise: baixo usa 4096); a roda cromática com as 12 notas em volta do centro com a onda do microfone; **o afinador mora na roda**: a nota tocada acende verde (até 15 cents), amarela (até 35) ou vermelha, e o desvio aparece embaixo da onda. FX (ainda sem efeitos), aba Áudio (MIDI e Acordes escondidos até a v2), microfone, nota de referência no alto-falante e **Gravar**. Espaço grava/para, Esc volta.
-3. **Gravação aberta:** voltar, título, alerta com os trechos fora do tom (toque para pular até eles), menu (renomear, apagar); card com as notas no tempo coloridas pela afinação e as estatísticas; barra com detalhes, Tocar, Parar e + (gravar outra).
+3. **Gravação aberta:** voltar, título, alerta com os trechos fora do tom (toque para pular até eles), menu (renomear, usar como referência, apagar); card com as notas no tempo coloridas pela afinação e as estatísticas; barra com detalhes, Tocar, Parar e + (gravar outra).
+4. **Novo projeto / referência (sheet alto no celular, painel no desktop):** nome e quatro caminhos para a referência: gravar agora, uma gravação solta da biblioteca, um arquivo de áudio do aparelho ou um link direto para um arquivo (.mp3, .m4a, .wav…). Links de YouTube, Instagram, Spotify e parecidos são recusados com explicação (são páginas, não arquivos).
+5. **Projeto:** a referência (de onde veio, duração, quantas notas e uma prévia das notas, com Ouvir), a **linha de progresso** (um ponto por take, nota de 0 a 100%, último e melhor) e os takes, do mais novo para o mais velho. Embaixo, ouvir a referência e **Gravar take**. No desktop, painéis à esquerda e takes à direita.
+6. **Take aberto:** a mesma tela da gravação aberta, comparada com a referência: **linha guia** (faixas cinza são as notas da referência; a linha do take, levada para o tempo da referência, fica verde no tom, amarela perto, vermelha fora do tom ou nota errada; faixa vermelha é nota que faltou), acertos, afinação média e ritmo; o alerta lista os erros nota a nota (nota errada, faltou, fora do tom, fora do tempo) e leva até o ponto. O + grava outro take no mesmo projeto.
+
+## Como o take é comparado (`src/lib/analysis.ts`)
+
+1. A trilha de notas (cerca de 30 por segundo) passa por um filtro de mediana e vira notas: um trecho estável em ±½ semitom com pelo menos 60 ms; um ataque forte (+6 dB) separa notas repetidas.
+2. A afinação da referência é medida e descontada (uma referência gravada em Lá 438 não deixa o take inteiro "desafinado").
+3. Se o take inteiro estiver uma oitava acima ou abaixo, ele é transposto.
+4. As duas sequências são alinhadas (Needleman-Wunsch): cada nota da referência fica com uma nota do take ou como **faltou**; notas a mais no take não tiram ponto.
+5. Cada nota alinhada vira **verde** (até 15 cents), **amarela** (até 35), **vermelha** (mais de 35) ou **errada** (outra nota). Oitava trocada numa nota só conta como acerto.
+6. **Nota do take = acertos ÷ notas da referência** (verde e amarelo contam). Afinação = média do desvio nos acertos. Ritmo = desvio mediano depois de descontar o andamento (tocar mais devagar não é erro); entra só como informação, não na nota.
+
+O áudio importado é decodificado pela própria WebView e as notas são detectadas num Web Worker com o mesmo detector do afinador (`src/lib/importAudio.ts`). Os casos de teste estão em `test/analysis.test.ts` (`npm test`).
 
 ## Onde as gravações ficam
 
 - **App (iOS/Android):** o plugin escreve o WAV (PCM 16 bits, mono) em `recordings/{id}.wav` no diretório de dados do app (`Directory.Data` do plugin Filesystem: Documents no iOS, `filesDir` no Android). Ao lado ficam `recordings/index.json` (a lista) e `recordings/{id}.pitch.json` (a trilha de notas, montada a partir dos eventos `pitch` durante a gravação). Nada sai do aparelho.
 - **Navegador:** tudo no IndexedDB, com pedido de armazenamento persistente. O Safari pode apagar dados de sites sem uso por 7 dias; no app instalado isso não acontece.
-- O SQLite do doc de arquitetura entra quando houver projetos e análises para consultar.
+- Projetos ficam no mesmo `recordings/index.json` (versão 2) e, no navegador, numa segunda tabela do IndexedDB. Referência importada guarda o arquivo como veio (`{id}.mp3`, `{id}.m4a`…). O resumo da análise de cada take fica junto do take e é refeito quando a referência muda. O SQLite do doc de arquitetura fica para quando houver consultas que precisem dele.
+- Trocar a referência não apaga a antiga: ela volta para a biblioteca como gravação solta. Apagar o projeto apaga a referência e os takes.
+- No navegador, baixar de um link depende do site permitir (CORS); no app instalado o download passa pelo nativo e não tem essa trava.
 - Se o app sai da tela ou o sistema interrompe o áudio no meio de uma gravação, o arquivo é fechado e guardado até ali.
 
 ## Prova de conceito do afinador (histórico)
@@ -172,6 +188,7 @@ Não testado:
 
 - **Nada rodou num celular de verdade**, então os números de latência ainda estão por medir. É para isso que serve este projeto.
 - O simulador do iOS não tem microfone de verdade, então o afinador só foi visto parado lá.
+- Projetos (3/12/2026): testados no Chrome com microfone falso (referência por arquivo, link, gravada no app e a partir de uma gravação; takes comparados, linha guia e de progresso). Falta ver com instrumento de verdade e no iPhone.
 
 ## Estrutura
 
@@ -183,6 +200,7 @@ sonata-poc/
 │   ├── ios/Sources/            Swift: SonataAudioPlugin, TunerEngine, PitchDetector
 │   └── android/src/            Kotlin: SonataAudioPlugin, TunerEngine, PitchDetector (+ teste)
 ├── test/detector.test.ts       testes do detector com sinais sintéticos
+├── test/analysis.test.ts       testes da comparação take × referência
 ├── ios/, android/              projetos nativos gerados pelo Capacitor
 └── capacitor.config.ts
 ```

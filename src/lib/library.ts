@@ -6,12 +6,18 @@
  * (recordings/{id}.pitch.json), lidos e escritos com o plugin oficial Filesystem.
  * Navegador: tudo no IndexedDB (metadados, WAV e trilha).
  *
- * O SQLite do doc de arquitetura entra quando houver projetos e análises para consultar.
+ * Projetos ficam no mesmo índice (nativo) ou num store próprio (navegador). A referência
+ * e os takes de um projeto são gravações com projectId e role; uma referência importada
+ * guarda o arquivo original (mp3, m4a, wav...) em recordings/{id}.{ext}.
+ *
+ * O SQLite do doc de arquitetura continua adiado: com poucas dezenas de itens, um
+ * índice JSON basta e não pede plugin de terceiros.
  */
 import { Capacitor } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import type { RecordingResult } from 'sonata-audio';
 
+import type { AnalysisSummary } from './analysis';
 import type { PitchStats, PitchTrack } from './pitch';
 
 export interface Recording {
@@ -28,11 +34,37 @@ export interface Recording {
   scale?: string;
   instrument?: string;
   a4Hz?: number;
+  /** Projeto ao qual pertence (referência ou take). Sem projeto = gravação solta. */
+  projectId?: string;
+  role?: 'reference' | 'take';
+  /** De onde veio o áudio. Sem valor = microfone. */
+  source?: 'mic' | 'file' | 'link';
+  sourceUrl?: string;
+  /** Extensão do arquivo guardado. Sem valor = wav. */
+  fileExt?: string;
+  mime?: string;
+  /** Resultado do take comparado com a referência do projeto. */
+  analysis?: AnalysisSummary;
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  /** ISO 8601. */
+  createdAt: string;
+  referenceId: string | null;
+  /** Índice da cor da capa. */
+  color: number;
 }
 
 interface Store {
+  listProjects(): Promise<Project[]>;
+  putProject(p: Project): Promise<void>;
+  removeProject(id: string): Promise<void>;
+  /** Guarda uma referência importada: o arquivo original e a trilha de notas calculada. */
+  addFile(rec: Recording, data: Uint8Array, track: PitchTrack): Promise<void>;
   list(): Promise<Recording[]>;
-  add(rec: Recording, result: RecordingResult, track: PitchTrack): Promise<void>;
+  add(rec: Recording, result: RecordingResult | null, track: PitchTrack): Promise<void>;
   update(rec: Recording): Promise<void>;
   remove(id: string): Promise<void>;
   audioUrl(id: string): Promise<string>;
@@ -47,27 +79,44 @@ export function newRecordingId(now = new Date()): string {
   return `rec-${stamp}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
+export function newProjectId(): string {
+  return `prj-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function fileName(rec: Pick<Recording, 'id' | 'fileExt'>): string {
+  return `recordings/${rec.id}.${rec.fileExt ?? 'wav'}`;
+}
+
+function toBase64(data: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < data.length; i += 0x8000) s += String.fromCharCode(...data.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
 // ---------------------------------------------------------------- app nativo
 
 class NativeStore implements Store {
   private index: Recording[] | null = null;
+  private projects: Project[] = [];
   private writing: Promise<void> = Promise.resolve();
 
   private async load(): Promise<Recording[]> {
     if (this.index) return this.index;
     try {
       const r = await Filesystem.readFile({ path: 'recordings/index.json', directory: Directory.Data, encoding: Encoding.UTF8 });
-      const data = JSON.parse(String(r.data)) as { recordings?: Recording[] };
+      const data = JSON.parse(String(r.data)) as { recordings?: Recording[]; projects?: Project[] };
       this.index = data.recordings ?? [];
+      this.projects = data.projects ?? [];
     } catch {
       this.index = [];
+      this.projects = [];
     }
     return this.index;
   }
 
   /** Grava o índice numa fila, para duas mudanças seguidas não se atropelarem. */
   private save(): Promise<void> {
-    const snapshot = JSON.stringify({ v: 1, recordings: this.index ?? [] });
+    const snapshot = JSON.stringify({ v: 2, recordings: this.index ?? [], projects: this.projects });
     this.writing = this.writing
       .catch(() => undefined)
       .then(async () => {
@@ -86,7 +135,29 @@ class NativeStore implements Store {
     return [...(await this.load())];
   }
 
-  async add(rec: Recording, _result: RecordingResult, track: PitchTrack): Promise<void> {
+  async listProjects(): Promise<Project[]> {
+    await this.load();
+    return [...this.projects];
+  }
+
+  async putProject(p: Project): Promise<void> {
+    await this.load();
+    this.projects = [p, ...this.projects.filter((x) => x.id !== p.id)];
+    await this.save();
+  }
+
+  async removeProject(id: string): Promise<void> {
+    await this.load();
+    this.projects = this.projects.filter((x) => x.id !== id);
+    await this.save();
+  }
+
+  async addFile(rec: Recording, data: Uint8Array, track: PitchTrack): Promise<void> {
+    await Filesystem.writeFile({ path: fileName(rec), directory: Directory.Data, data: toBase64(data), recursive: true });
+    await this.add(rec, null, track);
+  }
+
+  async add(rec: Recording, _result: RecordingResult | null, track: PitchTrack): Promise<void> {
     await Filesystem.writeFile({
       path: `recordings/${rec.id}.pitch.json`,
       directory: Directory.Data,
@@ -108,16 +179,18 @@ class NativeStore implements Store {
 
   async remove(id: string): Promise<void> {
     const idx = await this.load();
+    const rec = idx.find((r) => r.id === id);
     this.index = idx.filter((r) => r.id !== id);
     await this.save();
-    for (const path of [`recordings/${id}.wav`, `recordings/${id}.pitch.json`]) {
+    for (const path of [fileName(rec ?? { id }), `recordings/${id}.pitch.json`]) {
       await Filesystem.deleteFile({ path, directory: Directory.Data }).catch(() => undefined);
     }
   }
 
   async audioUrl(id: string): Promise<string> {
     // O caminho absoluto muda entre atualizações do app no iOS: sempre pede de novo.
-    const { uri } = await Filesystem.getUri({ path: `recordings/${id}.wav`, directory: Directory.Data });
+    const rec = (await this.load()).find((r) => r.id === id);
+    const { uri } = await Filesystem.getUri({ path: fileName(rec ?? { id }), directory: Directory.Data });
     return Capacitor.convertFileSrc(uri);
   }
 
@@ -139,12 +212,15 @@ class WebStore implements Store {
 
   private open(): Promise<IDBDatabase> {
     this.db ??= new Promise((resolve, reject) => {
-      const req = indexedDB.open('sonata', 1);
-      req.onupgradeneeded = () => {
+      const req = indexedDB.open('sonata', 2);
+      req.onupgradeneeded = (e) => {
         const db = req.result;
-        db.createObjectStore('recordings', { keyPath: 'id' });
-        db.createObjectStore('audio');
-        db.createObjectStore('pitch');
+        if (e.oldVersion < 1) {
+          db.createObjectStore('recordings', { keyPath: 'id' });
+          db.createObjectStore('audio');
+          db.createObjectStore('pitch');
+        }
+        if (e.oldVersion < 2) db.createObjectStore('projects', { keyPath: 'id' });
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error ?? new Error('IndexedDB indisponível'));
@@ -170,9 +246,34 @@ class WebStore implements Store {
     return all.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
-  async add(rec: Recording, result: RecordingResult, track: PitchTrack): Promise<void> {
-    if (!result.blob) throw new Error('sem áudio');
-    const blob = result.blob;
+  async listProjects(): Promise<Project[]> {
+    const all = (await this.tx<Project[]>(['projects'], 'readonly', (tx) => tx.objectStore('projects').getAll())) ?? [];
+    return all.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async putProject(p: Project): Promise<void> {
+    await this.tx(['projects'], 'readwrite', (tx) => {
+      tx.objectStore('projects').put(p);
+    });
+  }
+
+  async removeProject(id: string): Promise<void> {
+    await this.tx(['projects'], 'readwrite', (tx) => {
+      tx.objectStore('projects').delete(id);
+    });
+  }
+
+  async addFile(rec: Recording, data: Uint8Array, track: PitchTrack): Promise<void> {
+    const blob = new Blob([data as BlobPart], { type: rec.mime || 'application/octet-stream' });
+    await this.put(rec, blob, track);
+  }
+
+  async add(rec: Recording, result: RecordingResult | null, track: PitchTrack): Promise<void> {
+    if (!result?.blob) throw new Error('sem áudio');
+    await this.put(rec, result.blob, track);
+  }
+
+  private async put(rec: Recording, blob: Blob, track: PitchTrack): Promise<void> {
     await this.tx(['recordings', 'audio', 'pitch'], 'readwrite', (tx) => {
       tx.objectStore('audio').put(blob, rec.id);
       tx.objectStore('pitch').put(track, rec.id);

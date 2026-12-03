@@ -1,15 +1,28 @@
-/** Estado das telas e da biblioteca. */
+/** Estado das telas, da biblioteca e dos projetos. */
+import { ALGO_VERSION, analyzeTake, summarize, type TakeAnalysis } from './analysis';
 import { bytes, dateTime } from './format';
 import { t } from './i18n';
-import { library, type Recording } from './library';
-import { computeStats } from './pitch';
+import type { ImportedAudio } from './importAudio';
+import { library, newProjectId, newRecordingId, type Project, type Recording } from './library';
+import { computeStats, type PitchTrack } from './pitch';
 import { prefs, type Ended } from './tuner.svelte';
 
-export type Screen = 'library' | 'recorder' | 'recording';
+export type Screen = 'library' | 'recorder' | 'recording' | 'project';
+
+/** O que a próxima gravação vai ser: solta, referência ou take de um projeto. */
+export interface RecordTarget {
+  projectId: string;
+  role: 'reference' | 'take';
+}
 
 export const app = $state({
   screen: 'library' as Screen,
   recordings: [] as Recording[],
+  projects: [] as Project[],
+  projectId: null as string | null,
+  recordTarget: null as RecordTarget | null,
+  /** Projeto com o sheet de nova referência aberto ('new' = criar projeto). */
+  referenceSheet: null as string | null,
   loaded: false,
   openId: null as string | null,
   toast: null as { text: string; key: number } | null,
@@ -26,7 +39,9 @@ export function toast(text: string): void {
 
 export async function loadLibrary(): Promise<void> {
   try {
-    app.recordings = await library.list();
+    const [recs, projects] = await Promise.all([library.list(), library.listProjects()]);
+    app.recordings = recs;
+    app.projects = projects;
   } catch (e) {
     toast(t('loadFailed', { msg: e instanceof Error ? e.message : String(e) }));
   } finally {
@@ -36,7 +51,8 @@ export async function loadLibrary(): Promise<void> {
 
 export function sortedRecordings(query: string): Recording[] {
   const q = query.trim().toLocaleLowerCase();
-  const list = q ? app.recordings.filter((r) => r.title.toLocaleLowerCase().includes(q)) : [...app.recordings];
+  const loose = app.recordings.filter((r) => !r.projectId);
+  const list = q ? loose.filter((r) => r.title.toLocaleLowerCase().includes(q)) : loose;
   switch (prefs.sort) {
     case 'oldest':
       return list.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
@@ -56,6 +72,7 @@ export function totalSize(): string {
 /** Guarda uma gravação que acabou (pelo botão ou porque o áudio parou). */
 export async function saveEnded(e: Ended): Promise<Recording | null> {
   const { result, track } = e;
+  const target = app.recordTarget;
   if (result.durationMs < 500) {
     await library.remove(result.id).catch(() => undefined);
     toast(t('tooShort'));
@@ -64,14 +81,23 @@ export async function saveEnded(e: Ended): Promise<Recording | null> {
   const created = new Date(Date.now() - result.durationMs).toISOString();
   const rec: Recording = {
     id: result.id,
-    title: t('defaultTitle', { date: dateTime(created) }),
+    title: target
+      ? target.role === 'reference'
+        ? t('referenceTitle')
+        : t('takeTitle', { n: takesOf(target.projectId).length + 1 })
+      : t('defaultTitle', { date: dateTime(created) }),
     createdAt: created,
     durationMs: Math.round(result.durationMs),
     sampleRate: result.sampleRate,
     bytes: result.bytes,
     stats: computeStats(track),
     ...e.meta,
+    ...(target ? { projectId: target.projectId, role: target.role } : {}),
   };
+  if (target?.role === 'take') {
+    const a = await analyzeAgainstReference(rec, track);
+    if (a) rec.analysis = summarize(a);
+  }
   try {
     await library.add(rec, result, track);
   } catch (err) {
@@ -79,6 +105,7 @@ export async function saveEnded(e: Ended): Promise<Recording | null> {
     return null;
   }
   app.recordings = [rec, ...app.recordings.filter((r) => r.id !== rec.id)];
+  if (target?.role === 'reference') await setReference(target.projectId, rec.id);
   const reasonText =
     result.reason === 'background'
       ? t('savedBackground')
@@ -101,11 +128,187 @@ export async function renameRecording(id: string, title: string): Promise<void> 
 }
 
 export async function deleteRecording(id: string): Promise<void> {
+  const rec = app.recordings.find((x) => x.id === id);
   app.recordings = app.recordings.filter((x) => x.id !== id);
   if (app.openId === id) {
     app.openId = null;
-    app.screen = 'library';
+    if (rec?.projectId) app.projectId = rec.projectId;
+    app.screen = rec?.projectId ? 'project' : 'library';
   }
   await library.remove(id);
+  const p = app.projects.find((x) => x.referenceId === id);
+  if (p) {
+    // Sem referência, os takes ficam guardados, sem comparação até entrar outra.
+    await saveProject({ ...p, referenceId: null });
+    await refreshAnalyses(p.id);
+  }
   toast(t('deleted'));
+}
+
+export async function deleteRecordingSilently(id: string): Promise<void> {
+  app.recordings = app.recordings.filter((x) => x.id !== id);
+  await library.remove(id);
+}
+
+// ---------------------------------------------------------------- projetos
+
+export function projectById(id: string | null): Project | undefined {
+  return id ? app.projects.find((p) => p.id === id) : undefined;
+}
+
+export function takesOf(projectId: string): Recording[] {
+  return app.recordings.filter((r) => r.projectId === projectId && r.role === 'take').sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+export function referenceOf(p: Project | undefined): Recording | undefined {
+  return p?.referenceId ? app.recordings.find((r) => r.id === p.referenceId) : undefined;
+}
+
+export function projectMatches(query: string): Project[] {
+  const q = query.trim().toLocaleLowerCase();
+  const list = q ? app.projects.filter((p) => p.name.toLocaleLowerCase().includes(q)) : [...app.projects];
+  return list.sort((a, b) => lastActivity(b).localeCompare(lastActivity(a)));
+}
+
+function lastActivity(p: Project): string {
+  const takes = takesOf(p.id);
+  return takes.length ? takes[takes.length - 1].createdAt : p.createdAt;
+}
+
+async function saveProject(p: Project): Promise<void> {
+  app.projects = [p, ...app.projects.filter((x) => x.id !== p.id)];
+  await library.putProject($state.snapshot(p) as Project);
+}
+
+async function saveRecording(r: Recording): Promise<void> {
+  app.recordings = app.recordings.map((x) => (x.id === r.id ? r : x));
+  await library.update($state.snapshot(r) as Recording);
+}
+
+export async function createProject(name: string): Promise<Project> {
+  const p: Project = {
+    id: newProjectId(),
+    name: name.trim().slice(0, 80) || t('projectDefault', { n: app.projects.length + 1 }),
+    createdAt: new Date().toISOString(),
+    referenceId: null,
+    color: app.projects.length % 8,
+  };
+  await saveProject(p);
+  return p;
+}
+
+export async function renameProject(id: string, name: string): Promise<void> {
+  const p = projectById(id);
+  const clean = name.trim().slice(0, 80);
+  if (!p || !clean || clean === p.name) return;
+  await saveProject({ ...p, name: clean });
+}
+
+/** Apaga o projeto, a referência e os takes. */
+export async function deleteProject(id: string): Promise<void> {
+  const recs = app.recordings.filter((r) => r.projectId === id);
+  app.projects = app.projects.filter((p) => p.id !== id);
+  if (app.projectId === id) {
+    app.projectId = null;
+    app.screen = 'library';
+  }
+  await library.removeProject(id);
+  for (const r of recs) await deleteRecordingSilently(r.id);
+  toast(t('projectDeleted'));
+}
+
+/**
+ * Define a referência do projeto. A anterior volta para a biblioteca como gravação
+ * solta (nada se perde) e os takes são comparados de novo.
+ */
+export async function setReference(projectId: string, recId: string): Promise<void> {
+  const p = projectById(projectId);
+  const rec = app.recordings.find((r) => r.id === recId);
+  if (!p || !rec) return;
+  const old = referenceOf(p);
+  if (old && old.id !== recId) {
+    const { projectId: _p, role: _r, ...rest } = old;
+    await saveRecording(rest);
+  }
+  if (rec.projectId !== projectId || rec.role !== 'reference') {
+    const { analysis: _a, ...rest } = rec;
+    await saveRecording({ ...rest, projectId, role: 'reference' });
+  }
+  await saveProject({ ...p, referenceId: recId });
+  trackCache.delete(recId);
+  await refreshAnalyses(projectId);
+}
+
+/** Cria um projeto com uma gravação solta como referência. */
+export async function projectFromRecording(recId: string): Promise<Project | null> {
+  const rec = app.recordings.find((r) => r.id === recId);
+  if (!rec) return null;
+  const p = await createProject(rec.title);
+  await setReference(p.id, rec.id);
+  return p;
+}
+
+/** Guarda um áudio importado (arquivo ou link) como referência do projeto. */
+export async function importReference(projectId: string, audio: ImportedAudio, detected: { track: PitchTrack; durationMs: number; sampleRate: number }): Promise<void> {
+  const rec: Recording = {
+    id: newRecordingId(),
+    title: audio.name.slice(0, 80) || t('referenceTitle'),
+    createdAt: new Date().toISOString(),
+    durationMs: detected.durationMs,
+    sampleRate: detected.sampleRate,
+    bytes: audio.data.length,
+    stats: computeStats(detected.track),
+    a4Hz: prefs.a4Hz,
+    instrument: prefs.instrument,
+    projectId,
+    role: 'reference',
+    source: audio.sourceUrl ? 'link' : 'file',
+    sourceUrl: audio.sourceUrl,
+    fileExt: audio.ext,
+    mime: audio.mime,
+  };
+  await library.addFile(rec, audio.data, detected.track);
+  app.recordings = [rec, ...app.recordings];
+  await setReference(projectId, rec.id);
+}
+
+// ---------------------------------------------------------------- análises
+
+const trackCache = new Map<string, PitchTrack | null>();
+
+export async function trackOf(id: string): Promise<PitchTrack | null> {
+  if (!trackCache.has(id)) trackCache.set(id, await library.pitch(id));
+  return trackCache.get(id) ?? null;
+}
+
+async function analyzeAgainstReference(take: Recording, takeTrack?: PitchTrack): Promise<TakeAnalysis | null> {
+  const p = projectById(take.projectId ?? null);
+  if (!p?.referenceId) return null;
+  const [refTrack, tt] = await Promise.all([trackOf(p.referenceId), takeTrack ?? trackOf(take.id)]);
+  if (!refTrack || !tt) return null;
+  return analyzeTake(p.referenceId, refTrack, tt);
+}
+
+/** Análise completa de um take (para a tela do take). */
+export function fullAnalysis(take: Recording): Promise<TakeAnalysis | null> {
+  return analyzeAgainstReference(take);
+}
+
+/** Refaz as análises dos takes que estão desatualizadas (referência nova ou algoritmo novo). */
+export async function refreshAnalyses(projectId: string): Promise<void> {
+  const p = projectById(projectId);
+  if (!p) return;
+  for (const take of takesOf(projectId)) {
+    const ok = take.analysis && take.analysis.v === ALGO_VERSION && take.analysis.refId === p.referenceId;
+    if (ok) continue;
+    if (!p.referenceId) {
+      if (take.analysis) {
+        const { analysis: _a, ...rest } = take;
+        await saveRecording(rest);
+      }
+      continue;
+    }
+    const a = await analyzeAgainstReference(take);
+    if (a) await saveRecording({ ...take, analysis: summarize(a) });
+  }
 }

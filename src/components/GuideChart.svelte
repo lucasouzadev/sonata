@@ -1,0 +1,161 @@
+<script lang="ts">
+  /**
+   * Linha guia: a referência desenhada como faixas (uma por nota) e, por cima, o take
+   * como linha, levado para o tempo da referência e colorido nota a nota.
+   * Sem take, mostra só as faixas (prévia da referência no projeto).
+   */
+  import { warpAt, type Note, type NoteStatus, type TakeAnalysis } from '../lib/analysis';
+  import { TUNE_COLORS } from '../lib/music';
+  import { noteName, type PitchTrack } from '../lib/pitch';
+
+  let {
+    refNotes,
+    durationMs,
+    analysis = null,
+    takeTrack = null,
+    posMs = 0,
+    onseek,
+    compact = false,
+  }: {
+    refNotes: Note[];
+    /** Duração no tempo da referência. */
+    durationMs: number;
+    analysis?: TakeAnalysis | null;
+    takeTrack?: PitchTrack | null;
+    /** Cabeça de leitura, no tempo da referência. */
+    posMs?: number;
+    onseek?: (refMs: number) => void;
+    compact?: boolean;
+  } = $props();
+
+  let canvas: HTMLCanvasElement;
+  let size = $state({ w: 0, h: 0, dpr: 1 });
+
+  const COLOR: Record<NoteStatus | 'extra', string> = {
+    good: TUNE_COLORS.good,
+    near: TUNE_COLORS.near,
+    off: TUNE_COLORS.off,
+    wrong: TUNE_COLORS.off,
+    missed: TUNE_COLORS.off,
+    extra: 'rgba(20,20,30,0.3)',
+  };
+
+  const range = $derived.by(() => {
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const n of refNotes) {
+      lo = Math.min(lo, n.pitch);
+      hi = Math.max(hi, n.pitch);
+    }
+    if (analysis && takeTrack) {
+      for (const n of analysis.takeNotes) {
+        lo = Math.min(lo, n.pitch + analysis.shift);
+        hi = Math.max(hi, n.pitch + analysis.shift);
+      }
+    }
+    if (!Number.isFinite(lo)) return null;
+    lo -= 1;
+    hi += 1;
+    if (hi - lo < 6) {
+      const mid = (hi + lo) / 2;
+      lo = Math.floor(mid - 3);
+      hi = lo + 6;
+    }
+    return { lo, hi };
+  });
+
+  /** Status de cada nota da referência, para pintar a faixa da que faltou. */
+  const refStatus = $derived.by(() => {
+    const s: (NoteStatus | null)[] = refNotes.map(() => null);
+    if (analysis) for (const r of analysis.results) s[r.ref] = r.status;
+    return s;
+  });
+
+  $effect(() => {
+    const ro = new ResizeObserver(() => {
+      const r = canvas.getBoundingClientRect();
+      size = { w: r.width, h: r.height, dpr: Math.min(3, window.devicePixelRatio || 1) };
+    });
+    ro.observe(canvas);
+    return () => ro.disconnect();
+  });
+
+  const LEFT = 30;
+
+  $effect(() => {
+    const { w, h, dpr } = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx || w === 0) return;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    const r = range;
+    const dur = Math.max(1, durationMs);
+    const left = compact ? 0 : LEFT;
+    const x = (ms: number) => left + ((w - left - 6) * ms) / dur;
+    if (r) {
+      const step = (h - 16) / (r.hi - r.lo);
+      const y = (m: number) => 8 + step * (r.hi - m);
+      if (!compact) {
+        const every = r.hi - r.lo > 14 ? 2 : 1;
+        ctx.font = '10px -apple-system, system-ui, Roboto, sans-serif';
+        ctx.textBaseline = 'middle';
+        for (let m = Math.ceil(r.lo); m <= r.hi; m += every) {
+          ctx.fillStyle = 'rgba(20,20,30,0.05)';
+          ctx.fillRect(left, Math.round(y(m)), w - left, 1);
+          ctx.fillStyle = 'rgba(20,20,30,0.4)';
+          ctx.fillText(noteName(m), 0, y(m));
+        }
+      }
+      // Faixas da referência.
+      const bh = Math.max(4, Math.min(14, step * 0.8));
+      refNotes.forEach((n, i) => {
+        const missed = refStatus[i] === 'missed';
+        ctx.fillStyle = missed ? 'rgba(214,69,61,0.28)' : 'rgba(20,20,30,0.12)';
+        const x0 = x(n.start);
+        const bw = Math.max(3, x(n.end) - x0 - 1);
+        ctx.beginPath();
+        ctx.roundRect(x0, y(n.pitch) - bh / 2, bw, bh, bh / 2);
+        ctx.fill();
+      });
+      // Take por cima, no tempo da referência.
+      if (analysis && takeTrack) {
+        const shift = analysis.shift;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = compact ? 2 : 3;
+        analysis.takeNotes.forEach((n, k) => {
+          ctx.strokeStyle = COLOR[analysis.takeStatus[k]];
+          ctx.beginPath();
+          let started = false;
+          for (let i = n.i0; i <= n.i1; i++) {
+            const m = takeTrack.m[i];
+            if (m === null || Math.abs(m - n.midi) > 0.8) continue;
+            const px = x(warpAt(analysis.warp, takeTrack.t[i]));
+            const py = y(m + shift);
+            if (!started) {
+              ctx.moveTo(px, py);
+              started = true;
+            } else ctx.lineTo(px, py);
+          }
+          if (started) ctx.stroke();
+        });
+      }
+    }
+    if (onseek) {
+      ctx.fillStyle = '#111114';
+      ctx.fillRect(Math.round(x(Math.max(0, Math.min(dur, posMs)))) - 1, 0, 2, h);
+    }
+  });
+
+  function seek(e: PointerEvent) {
+    if (!onseek) return;
+    const r = canvas.getBoundingClientRect();
+    const left = compact ? 0 : LEFT;
+    const f = Math.max(0, Math.min(1, (e.clientX - r.left - left) / (r.width - left - 6)));
+    onseek(f * durationMs);
+  }
+</script>
+
+<canvas bind:this={canvas} class="pitch-chart" class:compact onpointerdown={seek}></canvas>
