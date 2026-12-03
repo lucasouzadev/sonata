@@ -5,7 +5,15 @@ set -euo pipefail
 APK="$1"; OUT="$2"; APP=app.sonata.poc
 mkdir -p "$OUT"
 
-shot() { timeout 40 adb exec-out screencap -p > "$OUT/$1.png"; echo "captura: $1.png"; labels; logs "$1"; }
+shot() {
+  # O emulador às vezes demora a devolver a tela; tenta de novo e não derruba o roteiro.
+  local n
+  for n in 1 2 3; do
+    if timeout 40 adb exec-out screencap -p > "$OUT/$1.png" && [ -s "$OUT/$1.png" ]; then echo "captura: $1.png"; break; fi
+    echo "captura $1 falhou (tentativa $n)"; rm -f "$OUT/$1.png"; sleep 5
+  done
+  labels; logs "$1"
+}
 
 # Lista o que está na tela (texto, rótulos e ids) para saber em que tela o app está.
 labels() {
