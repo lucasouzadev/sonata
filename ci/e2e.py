@@ -294,6 +294,24 @@ def part_tuner(p) -> None:
         name = text(page, ".card .lrow-main .k")
         check(name == "Lá de teste", f"título: {name}")
 
+    @step(P, "Gravações por data e mini player na biblioteca")
+    def _():
+        groups = [g.strip() for g in page.locator("[data-testid=library-grid] .grp").all_inner_texts()]
+        check(groups[:1] == ["Hoje"], f"grupos: {groups}")
+        page.wait_for_selector("[data-testid=mini-player]", timeout=3000)
+        name = text(page, "[data-testid=mini-player] .mini-t")
+        check(name == "Lá de teste", f"mini player: {name}")
+        page.click("#btn-mini-play")
+        page.wait_for_timeout(800)
+        label = page.get_attribute("#btn-mini-play", "aria-label") or ""
+        snap(page, "04b-mini-player")
+        page.click("#btn-mini-play")
+        check(label == "Pausar", f"mini player não tocou: {label}")
+        page.click("#btn-mini-close")
+        page.wait_for_timeout(300)
+        check(page.locator("[data-testid=mini-player]").count() == 0, "mini player não fechou")
+        return f"grupos {groups}"
+
     @step(P, "Busca acha e não acha")
     def _():
         page.fill("#lib-q", "teste")

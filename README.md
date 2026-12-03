@@ -12,7 +12,8 @@ App multiplataforma feito com [Capacitor](https://capacitorjs.com): a interface 
 
 - **Afinar:** a roda cromática com as 12 notas acende a nota tocada em amarelo quando está afinada (até 15 cents) e em coral quando está fora. Escolha tom, escala, instrumento e o Lá de referência.
 - **Gravar:** um toque grava; a gravação abre com as notas no tempo, coloridas pela afinação, e os trechos fora do tom listados para pular até eles.
-- **Guardar:** biblioteca com busca, ordem e projetos. Tudo fica no aparelho; nada vai para servidor.
+- **Guardar:** biblioteca com busca, ordem e projetos, com as gravações separadas por data (hoje, ontem, esta semana…). Tudo fica no aparelho; nada vai para servidor.
+- **Ouvir:** a gravação continua tocando ao voltar para a biblioteca, num mini player acima do botão de gravar.
 - **Estudar uma melodia (opcional):** um projeto tem uma referência (gravada na hora, uma gravação da biblioteca, um arquivo de áudio ou um link direto para um arquivo). Cada take ganha nota de 0 a 100%, a lista de erros (nota errada, faltou, fora do tom, fora do tempo) e entra na linha de progresso.
 - Português e inglês, conforme o idioma do sistema. Tema claro e escuro.
 

@@ -6,6 +6,7 @@
  * estado (ligado, gravando, ajustes) passam pelo `$state`.
  */
 import { Capacitor } from '@capacitor/core';
+import { pause as pausePlayer } from './player.svelte';
 import { SonataAudio, unlockWebAudio } from 'sonata-audio';
 import type { PitchEvent, RecordingResult, TunerInfo } from 'sonata-audio';
 
@@ -164,6 +165,8 @@ function clearLive(): void {
 }
 
 export async function startTuner(): Promise<boolean> {
+  // O microfone vai abrir: a gravação do mini player não toca por cima.
+  pausePlayer();
   wantRunning = true;
   if (tuner.running) return true;
   if (tuner.starting) return false;

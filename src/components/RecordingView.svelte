@@ -2,9 +2,11 @@
   /** Uma gravação aberta (segunda tela da referência): card grande com as notas e a barra de tocar embaixo. */
   import { takeErrors, warpAt, type TakeAnalysis, type TakeError } from '../lib/analysis';
   import { app, fullAnalysis, projectById, projectFromRecording, referenceOf, toast } from '../lib/app.svelte';
+  import { untrack } from 'svelte';
   import { bytes, dateTime, duration } from '../lib/format';
   import { t } from '../lib/i18n';
   import { library, type Recording } from '../lib/library';
+  import { load as loadPlayer, player, ready, seek as seekPlayer, stop as stopPlayer, toggle } from '../lib/player.svelte';
   import { NOTE_NAMES } from '../lib/music';
   import { scoreTone } from '../lib/theme.svelte';
   import { centsOff, noteName, type PitchTrack } from '../lib/pitch';
@@ -16,11 +18,12 @@
 
   let { rec, onback, onnew }: { rec: Recording; onback: () => void; onnew: () => void } = $props();
 
-  let url = $state<string | null>(null);
   let track = $state.raw<PitchTrack | null>(null);
-  let audio = $state<HTMLAudioElement>();
-  let playing = $state(false);
-  let pos = $state(0);
+  let loaded = $state(false);
+  /** O tocador é um só (lib/player): continua tocando na biblioteca, no mini player. */
+  const mine = $derived(player.id === rec.id);
+  const playing = $derived(mine && player.playing);
+  const pos = $derived(mine ? player.posMs : 0);
   let menu = $state<{ anchor: HTMLElement; items: MenuItem[] } | null>(null);
   let infoOpen = $state(false);
   let moreBtn: HTMLButtonElement;
@@ -70,7 +73,7 @@
   $effect(() => {
     const id = rec.id;
     let alive = true;
-    url = null;
+    loaded = ready(id);
     track = null;
     analysis = null;
     analyzing = rec.role === 'take';
@@ -78,43 +81,35 @@
       void fullAnalysis(rec)
         .then((a) => alive && (analysis = a))
         .finally(() => alive && (analyzing = false));
-    library
-      .audioUrl(id)
-      .then((u) => alive && (url = u))
-      .catch(() => alive && toast(t('audioMissing')));
+    // Se outra gravação está tocando, ela segue até apertar Tocar aqui.
+    if (!untrack(() => player.playing && player.id !== id))
+      loadPlayer(rec)
+        .then(() => alive && (loaded = true))
+        .catch(() => alive && toast(t('audioMissing')));
     void library.pitch(id).then((p) => alive && (track = p));
     return () => {
       alive = false;
     };
   });
 
-  $effect(() => {
-    if (!playing) return;
-    let raf = 0;
-    const loop = () => {
-      if (audio) pos = audio.currentTime * 1000;
-      raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
-  });
-
-  function play() {
-    if (!audio) return;
-    if (playing) audio.pause();
-    else void audio.play().catch((e) => toast(String(e)));
+  async function play() {
+    try {
+      if (!mine) {
+        await loadPlayer(rec);
+        loaded = true;
+      }
+      await toggle();
+    } catch (e) {
+      toast(mine ? String(e) : t('audioMissing'));
+    }
   }
 
   function stop() {
-    if (!audio) return;
-    audio.pause();
-    audio.currentTime = 0;
-    pos = 0;
+    if (mine) stopPlayer();
   }
 
   function seek(ms: number) {
-    pos = ms;
-    if (audio) audio.currentTime = ms / 1000;
+    if (mine) seekPlayer(ms);
   }
 
   /** Trechos fora do tom (mais de 35 cents por pelo menos ~150 ms), para o alerta. */
@@ -239,23 +234,9 @@
   </section>
 </main>
 
-{#if url}
-  <audio
-    bind:this={audio}
-    src={url}
-    preload="auto"
-    onplay={() => (playing = true)}
-    onpause={() => (playing = false)}
-    onended={() => {
-      playing = false;
-      pos = rec.durationMs;
-    }}
-  ></audio>
-{/if}
-
 <footer class="dock take-dock">
-  <button id="btn-play" class="cta" disabled={!url} onclick={play}><Icon name={playing ? 'pause' : 'play'} size={20} />{playing ? t('pause') : t('play')}</button>
-  <button class="sq" disabled={!url} aria-label={t('stop')} title={t('stop')} onclick={stop}><Icon name="stop" size={20} /></button>
+  <button id="btn-play" class="cta" disabled={mine && !loaded} onclick={play}><Icon name={playing ? 'pause' : 'play'} size={20} />{playing ? t('pause') : t('play')}</button>
+  <button class="sq" disabled={!loaded || !mine} aria-label={t('stop')} title={t('stop')} onclick={stop}><Icon name="stop" size={20} /></button>
   <button id="btn-new-take" class="sq lt" aria-label={t('newTake')} title={t('newTake')} onclick={onnew}><Icon name="record" size={22} /></button>
 </footer>
 

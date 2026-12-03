@@ -1,10 +1,11 @@
 /** Estado das telas, da biblioteca e dos projetos. */
 import { ALGO_VERSION, analyzeTake, summarize, type TakeAnalysis } from './analysis';
 import { bytes, dateTime } from './format';
-import { t } from './i18n';
+import { locale, t } from './i18n';
 import type { ImportedAudio } from './importAudio';
 import { library, newProjectId, newRecordingId, type Project, type Recording } from './library';
 import { computeStats, type PitchTrack } from './pitch';
+import { close as closePlayer } from './player.svelte';
 import { prefs, type Ended } from './tuner.svelte';
 
 export type Screen = 'library' | 'recorder' | 'recording' | 'project';
@@ -63,6 +64,34 @@ export function sortedRecordings(query: string): Recording[] {
     default:
       return list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
+}
+
+/** Rótulo do grupo por data: hoje, ontem, últimos 7 dias, este mês, depois mês e ano. */
+export function dateGroup(iso: string, now = new Date()): string {
+  const d = new Date(iso);
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(now) - day(d)) / 86_400_000);
+  if (diff <= 0) return t('groupToday');
+  if (diff === 1) return t('groupYesterday');
+  if (diff < 7) return t('groupWeek');
+  if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()) return t('groupMonth');
+  const sameYear = d.getFullYear() === now.getFullYear();
+  const label = d.toLocaleDateString(locale, sameYear ? { month: 'long' } : { month: 'long', year: 'numeric' });
+  return label.charAt(0).toLocaleUpperCase(locale) + label.slice(1);
+}
+
+/** Gravações em grupos por data, só nas ordens por data; nas outras, um grupo só sem rótulo. */
+export function groupedRecordings(list: Recording[]): { label: string; items: Recording[] }[] {
+  if (prefs.sort !== 'newest' && prefs.sort !== 'oldest') return [{ label: '', items: list }];
+  const now = new Date();
+  const out: { label: string; items: Recording[] }[] = [];
+  for (const r of list) {
+    const label = dateGroup(r.createdAt, now);
+    const last = out[out.length - 1];
+    if (last && last.label === label) last.items.push(r);
+    else out.push({ label, items: [r] });
+  }
+  return out;
 }
 
 export function totalSize(): string {
@@ -135,6 +164,7 @@ export async function deleteRecording(id: string): Promise<void> {
     if (rec?.projectId) app.projectId = rec.projectId;
     app.screen = rec?.projectId ? 'project' : 'library';
   }
+  closePlayer(id);
   await library.remove(id);
   const p = app.projects.find((x) => x.referenceId === id);
   if (p) {
@@ -147,6 +177,7 @@ export async function deleteRecording(id: string): Promise<void> {
 
 export async function deleteRecordingSilently(id: string): Promise<void> {
   app.recordings = app.recordings.filter((x) => x.id !== id);
+  closePlayer(id);
   await library.remove(id);
 }
 

@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'app.sonata.poc',
-  appName: 'Sonata POC',
+  appName: 'Sonata',
   webDir: 'dist',
   android: {
     // Sem registro de cada evento no Logcat: no APK de teste ele atrasava o afinador.

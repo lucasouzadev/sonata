@@ -1,11 +1,12 @@
 <script lang="ts">
   /** Tela inicial: a biblioteca em linhas de terminal, projetos primeiro e gravações depois. */
-  import { app, projectById, projectFromRecording, projectMatches, sortedRecordings, toast, totalSize } from '../lib/app.svelte';
+  import { app, groupedRecordings, projectById, projectFromRecording, projectMatches, sortedRecordings, toast, totalSize } from '../lib/app.svelte';
   import { t } from '../lib/i18n';
   import { isNative } from '../lib/library';
   import { prefs, applyPrefs } from '../lib/tuner.svelte';
   import Icon from './Icon.svelte';
   import Menu, { type MenuItem } from './Menu.svelte';
+  import MiniPlayer from './MiniPlayer.svelte';
   import ProjectCard from './ProjectCard.svelte';
   import RecordingCard from './RecordingCard.svelte';
   import Sheet from './Sheet.svelte';
@@ -22,12 +23,18 @@
   let profileOpen = $state(false);
 
   const list = $derived(sortedRecordings(query));
+  const groups = $derived(groupedRecordings(list));
   const projects = $derived(projectMatches(query));
   const empty = $derived(app.recordings.length === 0 && app.projects.length === 0);
   const sortLabel = $derived(
     { newest: t('sortShortNewest'), oldest: t('sortShortOldest'), name: t('sortShortName'), longest: t('sortShortLongest') }[prefs.sort] ??
       t('sortShortNewest'),
   );
+
+  function openRecording(id: string) {
+    app.openId = id;
+    app.screen = 'recording';
+  }
 
   function openProject(id: string) {
     app.openId = null;
@@ -142,20 +149,22 @@
     {/if}
     {#if list.length}<p class="cap">{t('tabRecordings')}<span class="cnt">{list.length}</span></p>{/if}
     <div class="list" data-testid="library-grid">
-      {#each list as rec (rec.id)}
-        <RecordingCard
-          {rec}
-          current={app.screen === 'recording' && app.openId === rec.id}
-          onopen={() => {
-            app.openId = rec.id;
-            app.screen = 'recording';
-          }}
-          onmenu={(el) => cardMenu(rec.id, el)}
-        />
+      {#each groups as g (g.label)}
+        {#if g.label}<p class="grp">{g.label}</p>{/if}
+        {#each g.items as rec (rec.id)}
+          <RecordingCard
+            {rec}
+            current={app.screen === 'recording' && app.openId === rec.id}
+            onopen={() => openRecording(rec.id)}
+            onmenu={(el) => cardMenu(rec.id, el)}
+          />
+        {/each}
       {/each}
     </div>
   {/if}
 </main>
+
+<MiniPlayer onopen={openRecording} />
 
 <footer class="dock">
   <button id="btn-quick" class="cta" onclick={onquick}><span class="dot" aria-hidden="true"></span>{t('quickRecord')}</button>

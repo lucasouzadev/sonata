@@ -1,7 +1,6 @@
 <script lang="ts">
   import { unlockWebAudio } from 'sonata-audio';
 
-  import Ghost from './components/Ghost.svelte';
   import Library from './components/Library.svelte';
   import ProjectView from './components/ProjectView.svelte';
   import Recorder from './components/Recorder.svelte';
@@ -170,10 +169,10 @@
     />
   {:else if wide}
     <main class="scroll idle">
-      <Ghost>
+      <div class="stat">
         <div class="wn">{app.recordings.length}</div>
         <p class="wcn">{t('tabRecordings').toLowerCase()}</p>
-      </Ghost>
+      </div>
       <p class="sum center">{t('tagline')}</p>
     </main>
   {:else}

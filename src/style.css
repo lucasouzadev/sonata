@@ -218,6 +218,50 @@ button:disabled {
   padding: 8px max(var(--gut), var(--safe-right)) calc(var(--safe-bottom) + 14px) max(var(--gut), var(--safe-left));
 }
 
+/* Mini player: a gravação que está tocando, logo acima do dock da biblioteca. */
+.mini {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 max(var(--gut), var(--safe-right)) 0 max(var(--gut), var(--safe-left));
+  padding: 2px 2px 4px 0;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+.mini-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--hl);
+  pointer-events: none;
+}
+
+.mini-main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+  min-height: 44px;
+  align-content: center;
+  text-align: left;
+}
+
+.mini-t {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.mini-s {
+  color: var(--mut);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
 @media (min-width: 900px) {
   .dock {
     padding-bottom: 20px;
@@ -746,6 +790,17 @@ button:disabled {
   display: grid;
 }
 
+/* Grupo por data dentro da lista de gravações (hoje, ontem, esta semana…). */
+.grp {
+  font-size: 12.5px;
+  color: var(--mut);
+  margin: 12px 0 2px;
+}
+
+.list > .grp:first-child {
+  margin-top: 2px;
+}
+
 .lrow {
   display: flex;
   align-items: flex-start;
@@ -832,8 +887,12 @@ button:disabled {
   justify-items: center;
 }
 
-.idle .ghost {
-  width: min(100%, 56vh, 460px);
+/* Número grande com rótulo, sem anel: tela larga sem nada aberto e projeto vazio. */
+.stat {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  margin: 0 auto 10px;
 }
 
 /* ------------------------------------------------------------ afinador */
@@ -867,8 +926,7 @@ button:disabled {
   container-type: inline-size;
 }
 
-.wheel canvas,
-.ghost canvas {
+.wheel canvas {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -1105,17 +1163,6 @@ button:disabled {
   display: grid;
 }
 
-.empty-panel .ghost {
-  width: min(100%, 32vh, 280px);
-  margin: 0 auto 6px;
-}
-
-.ghost {
-  position: relative;
-  width: min(100%, 300px);
-  aspect-ratio: 1;
-  margin: 0 auto 6px;
-}
 
 .progress-wrap {
   margin: 4px 0;

@@ -12,7 +12,6 @@
   import { library, type Project } from '../lib/library';
   import { scoreTone } from '../lib/theme.svelte';
   import GuideChart from './GuideChart.svelte';
-  import Ghost from './Ghost.svelte';
   import Icon from './Icon.svelte';
   import Menu, { type MenuItem } from './Menu.svelte';
   import ProgressChart from './ProgressChart.svelte';
@@ -137,10 +136,10 @@
         </section>
       {:else}
         <section class="empty-panel">
-          <Ghost>
+          <div class="stat">
             <div class="wn small">0</div>
             <p class="wcn">takes</p>
-          </Ghost>
+          </div>
           <p class="cap">{t('noReference').toLowerCase()}</p>
           <p class="sum">{t('noReferenceBody')}</p>
           <button class="lrow-main" onclick={() => (app.referenceSheet = project.id)}>

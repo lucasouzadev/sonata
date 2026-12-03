@@ -1,8 +1,8 @@
 {
-  "name": "sonata-poc",
+  "name": "sonata",
   "version": "0.1.0",
   "private": true,
-  "description": "Prova de conceito do afinador do Sonata: Capacitor + plugin nativo de áudio",
+  "description": "Sonata: afinador que grava. Capacitor + plugin nativo de áudio",
   "type": "module",
   "scripts": {
     "build:plugin": "tsc -p plugins/sonata-audio/tsconfig.json",
