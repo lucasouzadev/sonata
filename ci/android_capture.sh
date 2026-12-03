@@ -5,7 +5,15 @@ set -euo pipefail
 APK="$1"; OUT="$2"; APP=app.sonata.poc
 mkdir -p "$OUT"
 
-shot() { adb exec-out screencap -p > "$OUT/$1.png"; echo "captura: $1.png"; }
+shot() { adb exec-out screencap -p > "$OUT/$1.png"; echo "captura: $1.png"; logs "$1"; }
+
+# Mostra no log do job o que o app disse desde a última vez (o artefato não baixa de todo lugar).
+logs() {
+  echo "::group::logcat até $1"
+  adb logcat -d -v time 2>/dev/null | grep -E "AndroidRuntime|FATAL|SonataAudio|Capacitor|chromium|Console|ActivityManager.*sonata|ActivityTaskManager.*sonata|AudioRecord|beginning of crash" | tail -80 || true
+  echo "::endgroup::"
+  adb logcat -c || true
+}
 
 # Toca no elemento cujo texto ou rótulo de acessibilidade é $1 (lido do uiautomator).
 # A árvore de acessibilidade da WebView chega atrasada, então tenta algumas vezes.
@@ -17,7 +25,8 @@ tap() {
     adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 || continue
     xy=$(find_xy "$1" 2>/dev/null) && [ -n "$xy" ] && break
   done
-  if [ -z "$xy" ]; then find_xy "$1" || true; echo "não achei '$1' na tela (tentativa $try)"; return 1; fi
+  if [ -z "$xy" ]; then find_xy "$1" || true; echo "não achei '$1' na tela (tentativa $try)"; logs "falha em $1"; return 1; fi
+  echo "toque em '$1' ($xy)"
   # shellcheck disable=SC2086
   adb shell input tap $xy
 }
