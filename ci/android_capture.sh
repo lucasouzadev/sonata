@@ -5,6 +5,10 @@ set -euo pipefail
 APK="$1"; OUT="$2"; APP=app.sonata.poc
 mkdir -p "$OUT"
 
+# O emulador do Actions às vezes para de responder: nenhum comando adb espera mais de 60 s.
+ADB_BIN=$(command -v adb)
+adb() { timeout 60 "$ADB_BIN" "$@"; }
+
 shot() {
   # O emulador às vezes demora a devolver a tela; tenta de novo e não derruba o roteiro.
   local n
