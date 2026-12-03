@@ -1,5 +1,5 @@
 import { Capacitor } from '@capacitor/core';
-import { SonataAudio } from 'sonata-audio';
+import { SonataAudio, unlockWebAudio } from 'sonata-audio';
 import type { PitchEvent, TunerInfo, TunerOptions } from 'sonata-audio';
 
 import { TunerDial } from './dial';
@@ -24,6 +24,8 @@ const opts: Required<Pick<TunerOptions, 'a4Hz' | 'windowSize' | 'emitIntervalMs'
 };
 
 let running = false;
+let startedAt = 0;
+let audioState = '';
 let info: TunerInfo | null = null;
 let last: PitchEvent | null = null;
 
@@ -60,7 +62,8 @@ SonataAudio.addListener('pitch', (ev) => {
   S.proc.push(ev.procMs);
   S.bridge.push(bridgeMs);
   last = ev;
-  level = Math.min(1, ev.rms * 8);
+  // Nível em escala de dB: -60 dB (silêncio) a 0 dB (máximo).
+  level = ev.rms > 0 ? Math.max(0, Math.min(1, (20 * Math.log10(ev.rms) + 60) / 60)) : 0;
   if (ev.hz !== null) {
     recentMidi.push(ev.midi);
     if (recentMidi.length > 3) recentMidi.shift();
@@ -69,6 +72,10 @@ SonataAudio.addListener('pitch', (ev) => {
     silentSince = recvPerf;
   }
   pendingDraw = { recvPerf, ev, bridgeMs };
+});
+
+SonataAudio.addListener('audio', (a) => {
+  audioState = a.state;
 });
 
 SonataAudio.addListener('state', (st) => {
@@ -92,6 +99,7 @@ async function start() {
     btnStart.disabled = true;
     resetStats();
     info = await SonataAudio.startTuner({ ...opts });
+    startedAt = performance.now();
     setRunning(true);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
@@ -109,7 +117,17 @@ async function stop() {
   setRunning(false);
 }
 
-btnStart.addEventListener('click', () => (running ? stop() : start()));
+btnStart.addEventListener('click', () => {
+  if (running) return void stop();
+  // Tem que ser no próprio toque, antes de qualquer await (Safari do iPhone).
+  unlockWebAudio();
+  void start();
+});
+
+// Se o Safari pausar o áudio (ligação, outra aba), qualquer toque na tela retoma.
+document.addEventListener('pointerdown', () => {
+  if (running && audioState && audioState !== 'running') unlockWebAudio();
+});
 
 async function restartIfRunning() {
   if (running) {
@@ -162,17 +180,25 @@ function loop(now: number) {
     pendingDraw = null;
   }
 
-  if (running && last) {
-    quick.textContent = `${events.rate} ev/s · ${frames.rate} fps · total ≈ ${fmt(S.total.percentile(50))} ms`;
-  } else if (!running) {
-    quick.textContent = '';
-  }
+  quick.textContent = running ? quickLine(now) : '';
   if (sheetLatency.open) renderLatency();
   requestAnimationFrame(loop);
 }
 
 window.addEventListener('resize', () => dial.resize());
 requestAnimationFrame(loop);
+
+/** Linha curta embaixo do mostrador: mostra se o microfone está chegando. */
+function quickLine(now: number): string {
+  const stale = !last || now - events.lastAt > 1500;
+  if (stale) {
+    if (now - startedAt < 1500) return 'Ligando o microfone…';
+    if (audioState && audioState !== 'running') return `Áudio pausado pelo navegador (${audioState}). Toque na tela para retomar.`;
+    return 'Microfone ligado, mas nenhum som chegou ainda.';
+  }
+  const db = last && last.rms > 0 ? Math.round(20 * Math.log10(last.rms)) : -99;
+  return `Microfone ${Math.max(-99, db)} dB · ${events.rate} ev/s · total ≈ ${fmt(S.total.percentile(50))} ms`;
+}
 
 // ---------------------------------------------------------------- latência
 

@@ -41,6 +41,11 @@ export class RateMeter {
     while (this.times.length && now - this.times[0] > 1000) this.times.shift();
   }
 
+  /** Momento do último tick (0 se nenhum). */
+  get lastAt(): number {
+    return this.times.length ? this.times[this.times.length - 1] : 0;
+  }
+
   get rate(): number {
     const now = performance.now();
     while (this.times.length && now - this.times[0] > 1000) this.times.shift();

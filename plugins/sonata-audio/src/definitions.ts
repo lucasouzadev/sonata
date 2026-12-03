@@ -14,6 +14,8 @@ export interface SonataAudioPlugin {
 
   addListener(eventName: 'pitch', listenerFunc: (event: PitchEvent) => void): Promise<PluginListenerHandle>;
   addListener(eventName: 'state', listenerFunc: (event: TunerStateEvent) => void): Promise<PluginListenerHandle>;
+  /** Só na web: estado do AudioContext ('running', 'suspended', 'interrupted'...). */
+  addListener(eventName: 'audio', listenerFunc: (event: AudioStateEvent) => void): Promise<PluginListenerHandle>;
   removeAllListeners(): Promise<void>;
 }
 
@@ -83,4 +85,8 @@ export interface TunerStateEvent {
   /** Por que parou: 'stopped', 'background', 'interruption', 'error'. */
   reason?: string;
   message?: string;
+}
+
+export interface AudioStateEvent {
+  state: string;
 }

@@ -2,6 +2,7 @@ import { WebPlugin } from '@capacitor/core';
 
 import type { MicPermissionStatus, PitchEvent, SonataAudioPlugin, TunerInfo, TunerOptions } from './definitions';
 import { McLeodPitchDetector, defaultMinHz, DEFAULT_MAX_HZ, noteFromHz } from './mpm';
+import { primeWebAudio } from './web-audio';
 
 /**
  * Fallback web: getUserMedia + AudioWorklet (ScriptProcessor se o worklet não carregar).
@@ -51,6 +52,9 @@ export class SonataAudioWeb extends WebPlugin implements SonataAudioPlugin {
   private ctx: AudioContext | null = null;
   private stream: MediaStream | null = null;
   private node: AudioNode | null = null;
+  private source: MediaStreamAudioSourceNode | null = null;
+  private mute: GainNode | null = null;
+  private readonly workletReady = new WeakSet<AudioContext>();
 
   async checkPermissions(): Promise<MicPermissionStatus> {
     try {
@@ -72,15 +76,23 @@ export class SonataAudioWeb extends WebPlugin implements SonataAudioPlugin {
   }
 
   async startTuner(options: TunerOptions = {}): Promise<TunerInfo> {
+    // Reaproveita o contexto criado no toque (unlockWebAudio); se não houver, cria aqui.
+    const ctx = primeWebAudio();
     await this.teardown(false);
+    if (!ctx) throw this.unavailable('Este navegador não tem Web Audio.');
     if (!navigator.mediaDevices?.getUserMedia) {
       throw this.unavailable('Este navegador não dá acesso ao microfone (precisa de https ou localhost).');
     }
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
     });
-    const ctx = new AudioContext({ latencyHint: 'interactive' });
-    if (ctx.state === 'suspended') await ctx.resume();
+    // No iPhone o contexto pode ficar 'suspended' ou 'interrupted' quando o microfone liga.
+    ctx.onstatechange = () => {
+      this.notifyListeners('audio', { state: ctx.state });
+      if (this.ctx === ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => undefined);
+    };
+    await this.resumeQuickly(ctx);
+    this.notifyListeners('audio', { state: ctx.state });
 
     const sr = ctx.sampleRate;
     const window = options.windowSize === 4096 ? 4096 : 2048;
@@ -186,6 +198,8 @@ export class SonataAudioWeb extends WebPlugin implements SonataAudioPlugin {
     this.ctx = ctx;
     this.stream = stream;
     this.node = node;
+    this.source = src;
+    this.mute = mute;
     this.notifyListeners('state', { running: true });
 
     const settings = stream.getAudioTracks()[0]?.getSettings() as MediaTrackSettings & { latency?: number };
@@ -203,18 +217,26 @@ export class SonataAudioWeb extends WebPlugin implements SonataAudioPlugin {
   /** Carrega o worklet; desiste em 3 s (alguns navegadores e ambientes sem áudio travam aqui). */
   private async loadWorklet(ctx: AudioContext): Promise<boolean> {
     if (!ctx.audioWorklet) return false;
+    if (this.workletReady.has(ctx)) return true;
     const url = URL.createObjectURL(new Blob([WORKLET_SOURCE], { type: 'application/javascript' }));
     try {
       await Promise.race([
         ctx.audioWorklet.addModule(url),
         new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 3000)),
       ]);
+      this.workletReady.add(ctx);
       return true;
     } catch {
       return false;
     } finally {
       URL.revokeObjectURL(url);
     }
+  }
+
+  /** Tenta retomar o contexto sem travar: fora de um toque o Safari pode nunca responder. */
+  private async resumeQuickly(ctx: AudioContext): Promise<void> {
+    if (ctx.state === 'running') return;
+    await Promise.race([ctx.resume().catch(() => undefined), new Promise((r) => setTimeout(r, 1000))]);
   }
 
   async stopTuner(): Promise<void> {
@@ -226,11 +248,19 @@ export class SonataAudioWeb extends WebPlugin implements SonataAudioPlugin {
     if (this.node instanceof AudioWorkletNode) this.node.port.onmessage = null;
     if (this.node instanceof ScriptProcessorNode) this.node.onaudioprocess = null;
     this.node?.disconnect();
+    this.source?.disconnect();
+    this.mute?.disconnect();
     this.stream?.getTracks().forEach((t) => t.stop());
-    await this.ctx?.close();
+    // O contexto é compartilhado e fica aberto (só suspenso) para o próximo Iniciar.
+    const ctx = this.ctx;
+    if (ctx) ctx.onstatechange = null;
     this.node = null;
+    this.source = null;
+    this.mute = null;
     this.stream = null;
     this.ctx = null;
+    // Só suspende ao parar de vez; num reinício o contexto segue rodando.
+    if (notify && ctx && ctx.state === 'running') await ctx.suspend().catch(() => undefined);
     if (wasRunning && notify) this.notifyListeners('state', { running: false, reason: 'stopped' });
   }
 }

@@ -149,13 +149,32 @@ export class TunerDial {
       ctx.fillText(s.running ? 'toque uma nota' : 'toque em Iniciar', cx, cy + R * 0.28);
     }
 
-    // Nível de entrada: ponto discreto abaixo do texto.
+    // Nível de entrada: barra fina abaixo do texto, para ver o microfone chegando.
     if (s.running) {
-      const lv = Math.min(1, s.level);
-      ctx.fillStyle = `rgba(20,20,30,${0.08 + lv * 0.5})`;
-      ctx.beginPath();
-      ctx.arc(cx, cy + R * 0.55, 3 + lv * 5, 0, Math.PI * 2);
+      const lv = Math.max(0, Math.min(1, s.level));
+      const w = R * 0.6;
+      const h = Math.max(4, R * 0.022);
+      const x = cx - w / 2;
+      const y = cy + R * 0.55;
+      ctx.fillStyle = 'rgba(20,20,30,0.08)';
+      roundRect(ctx, x, y, w, h);
       ctx.fill();
+      if (lv > 0.01) {
+        ctx.fillStyle = 'rgba(20,20,30,0.55)';
+        roundRect(ctx, x, y, Math.max(h, w * lv), h);
+        ctx.fill();
+      }
     }
   }
+}
+
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+  const r = h / 2;
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.arc(x + w - r, y + r, r, -Math.PI / 2, Math.PI / 2);
+  ctx.lineTo(x + r, y + h);
+  ctx.arc(x + r, y + r, r, Math.PI / 2, (3 * Math.PI) / 2);
+  ctx.closePath();
 }
