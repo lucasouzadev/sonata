@@ -1,12 +1,31 @@
 # Sonata
 
+[![check](https://github.com/lucasouzadev/sonata/actions/workflows/check.yml/badge.svg)](https://github.com/lucasouzadev/sonata/actions/workflows/check.yml)
+[![Licença: MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-blue.svg)](LICENSE)
+![Svelte 5](https://img.shields.io/badge/Svelte-5-ff3e00)
+![Capacitor 8](https://img.shields.io/badge/Capacitor-8-119eff)
+![Swift e Kotlin](https://img.shields.io/badge/nativo-Swift%20%2B%20Kotlin-orange)
+
 **Um afinador que grava.** Toque, veja a nota e o quanto ela está fora, grave o que tocou e guarde no aparelho. Se quiser estudar uma melodia, crie um projeto com uma gravação de referência: cada take é comparado nota a nota e a linha de progresso mostra a evolução.
 
 **Experimente no navegador:** https://sonata-snowy.vercel.app
 
-App multiplataforma feito com [Capacitor](https://capacitorjs.com): a interface é web (Svelte 5) e a captura de áudio é um plugin nativo em Swift (iOS) e Kotlin (Android). A mesma base roda no celular, no tablet e no desktop.
+> **In English:** Sonata is a tuner that records. It shows the note you play and how many cents off it is, saves your takes on the device and, if you set a reference recording, scores each take note by note and tracks your progress. Svelte 5 UI on Capacitor, with a native audio plugin (Swift on iOS, Kotlin on Android) running the same McLeod pitch detector in three languages. Everything stays on the device: no server, no account. Try it in the browser at the link above.
 
-> Status: em desenvolvimento (v1). Funciona no navegador, no iPhone (Safari) e no Android; ainda não está nas lojas.
+| Afinador | Projeto com progresso | Desktop |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/afinador.png" width="240" alt="Tela do afinador com a roda cromática e a nota Lá, 5 cents acima"> | <img src="docs/screenshots/projeto-progresso.png" width="240" alt="Projeto com referência, linha de progresso e lista de takes"> | <img src="docs/screenshots/desktop.png" width="420" alt="Layout de desktop com biblioteca ao lado do afinador"> |
+
+## Destaques técnicos
+
+- **Detector de nota em três linguagens** (TypeScript, Swift, Kotlin), todos com o método McLeod (MPM) e os mesmos resultados em sinais sintéticos, com erro abaixo de 0,1 cent.
+- **Áudio nativo sem atraso:** a captura roda num plugin Capacitor próprio (`AVAudioEngine`, `AudioRecord`, `AudioWorklet`). Pela ponte só passam resultados, nunca áudio.
+- **Comparação take × referência** por alinhamento de sequências (Needleman-Wunsch), descontando a afinação da referência e transpondo oitavas.
+- **Local-first:** gravações em WAV no aparelho (ou IndexedDB no navegador). Sem servidor, sem conta, sem chave de API.
+- **Interface adaptativa:** sheets no celular, popovers e painéis no desktop, tema claro e escuro, português e inglês.
+- **CI sem segredos:** build, testes do detector, E2E no Chrome com microfone falso, capturas no WebKit e APK de teste no GitHub Actions.
+
+> **Status:** v1 funcional (MVP). Roda no navegador, no iPhone (Safari) e no Android; ainda não está nas lojas. O que falta está em [Roadmap](#roadmap).
 
 ## O que dá para fazer
 
@@ -156,3 +175,15 @@ Nenhum workflow usa segredos. Para instalar o APK: baixe o artefato `sonata-andr
 - Afinador e gravação no iPhone (Safari) com instrumento de verdade.
 - Plugin em Swift compilado e aberto no simulador do iOS; APK Android gerado e aberto no emulador.
 - Falta: medir a latência em aparelhos e testar os projetos com instrumento de verdade no celular.
+
+## Roadmap
+
+- [ ] Medir a latência em aparelhos reais e publicar os números ([guia](docs/latencia.md)).
+- [ ] Testar os projetos de estudo com instrumento de verdade no celular.
+- [ ] APK de teste como Release no GitHub, para instalar sem rodar o build.
+- [ ] Efeitos na faixa (FX) e pastas na biblioteca.
+- [ ] v2: MIDI e acordes; Capacitor 9 (pede Node 24).
+
+## Licença
+
+[MIT](LICENSE) © 2026 Lucas Souza.

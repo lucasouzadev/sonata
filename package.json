@@ -12,7 +12,7 @@
     "ios": "npm run sync && cap open ios",
     "android": "npm run sync && cap open android",
     "test": "node test/detector.test.ts && node test/analysis.test.ts",
-    "check": "svelte-check --tsconfig ./tsconfig.json"
+    "check": "npm run build:plugin && svelte-check --tsconfig ./tsconfig.json"
   },
   "dependencies": {
     "@capacitor/android": "8.3.7",
@@ -31,5 +31,21 @@
     "svelte-check": "4.7.9",
     "typescript": "5.9.3",
     "vite": "8.3.8"
-  }
+  },
+  "license": "MIT",
+  "author": "Lucas Souza",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lucasouzadev/sonata.git"
+  },
+  "homepage": "https://sonata-snowy.vercel.app",
+  "keywords": [
+    "tuner",
+    "pitch-detection",
+    "capacitor",
+    "svelte",
+    "audio",
+    "swift",
+    "kotlin"
+  ]
 }
