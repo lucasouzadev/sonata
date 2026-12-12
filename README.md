@@ -8,7 +8,7 @@
 
 **Um afinador que grava.** Toque, veja a nota e o quanto ela está fora, grave o que tocou e guarde no aparelho. Se quiser estudar uma melodia, crie um projeto com uma gravação de referência: cada take é comparado nota a nota e a linha de progresso mostra a evolução.
 
-**Experimente no navegador:** https://sonata-snowy.vercel.app
+**Experimente no navegador:** https://sonata.ponto.club
 
 > **In English:** Sonata is a tuner that records. It shows the note you play and how many cents off it is, saves your takes on the device and, if you set a reference recording, scores each take note by note and tracks your progress. Svelte 5 UI on Capacitor, with a native audio plugin (Swift on iOS, Kotlin on Android) running the same McLeod pitch detector in three languages. Everything stays on the device: no server, no account. Try it in the browser at the link above.
 
@@ -18,7 +18,7 @@
 
 ## Experimente e explore
 
-- **Quero usar:** abra o [Sonata no navegador](https://sonata-snowy.vercel.app), permita o microfone e experimente afinar e gravar um trecho.
+- **Quero usar:** abra o [Sonata no navegador](https://sonata.ponto.club), permita o microfone e experimente afinar e gravar um trecho.
 - **Quero avaliar o código:** percorra o [guia técnico](docs/ENGINEERING.md), do plugin de áudio aos testes de análise.
 - **Quero contribuir:** confira o [setup e os testes](CONTRIBUTING.md).
 
