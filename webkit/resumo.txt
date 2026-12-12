@@ -1,0 +1,3 @@
+iphone-claro: barras #dfe0db → com menu #b3b3af → fechado #dfe0db; seletores nativos 0
+iphone-escuro: barras #1b1c1a → com menu #1a1a19 → fechado #1b1c1a; seletores nativos 0
+desktop: barras #eeece6 → com menu #eeece6 → fechado #eeece6; seletores nativos 0
