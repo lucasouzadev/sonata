@@ -191,7 +191,8 @@ export async function startTuner(): Promise<boolean> {
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     const denied = msg.includes('negada') || msg.toLowerCase().includes('denied') || msg.includes('NotAllowed');
-    hooks.notify?.(denied ? t('noPermission') : t('cantStart', { msg }));
+    const unavailable = /NotFound|device not found|no.*microphone/i.test(msg);
+    hooks.notify?.(denied ? t('noPermission') : unavailable ? t('micUnavailable') : t('cantStart', { msg }));
     tuner.running = false;
     return false;
   } finally {

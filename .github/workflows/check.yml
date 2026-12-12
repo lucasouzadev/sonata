@@ -23,6 +23,8 @@ jobs:
         run: npm run build
       - name: Testes do detector (TypeScript)
         run: npm test
+      - name: Regras da janela de precisão do smoke
+        run: python3 ci/test_smoke_metrics.py
       - name: Afinador no Chrome com microfone falso
         run: |
           python3 -m pip install --quiet playwright==1.55.0

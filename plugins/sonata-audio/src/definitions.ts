@@ -5,6 +5,8 @@ import type { PermissionState, PluginListenerHandle } from '@capacitor/core';
  * Só resultados pequenos atravessam a ponte; áudio bruto nunca.
  */
 export interface SonataAudioPlugin {
+  /** Native share sheet for a saved original audio file. No upload is performed by Sonata. */
+  shareRecording(options: { id: string; extension: string; mime: string }): Promise<void>;
   checkPermissions(): Promise<MicPermissionStatus>;
   requestPermissions(): Promise<MicPermissionStatus>;
 

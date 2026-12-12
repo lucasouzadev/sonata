@@ -107,7 +107,6 @@
   <div class="bar">
     <button class="back round" onclick={onback} aria-label={t('backTo', { place: backPlace })}><Icon name="back" size={18} /><span class="t">{backPlace}</span></button>
     <span class="grow"></span>
-    <button id="btn-fx" class="ib" aria-label={t('fx')} title={t('fx')} onclick={() => toast(t('fxSoon'))}><Icon name="fx" /></button>
     <button id="btn-alerts" class="ib" aria-label={t('alerts')} title={t('alerts')} onclick={() => (alertsOpen = true)}>
       <Icon name="alert" />{#if tuner.offCount > 0}<span class="badge" aria-hidden="true"></span>{/if}
     </button>

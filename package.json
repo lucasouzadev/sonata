@@ -11,7 +11,7 @@
     "sync": "npm run build && cap sync",
     "ios": "npm run sync && cap open ios",
     "android": "npm run sync && cap open android",
-    "test": "node test/detector.test.ts && node test/analysis.test.ts",
+    "test": "node test/detector.test.ts && node test/analysis.test.ts && node test/native-index.test.ts",
     "check": "npm run build:plugin && svelte-check --tsconfig ./tsconfig.json"
   },
   "dependencies": {

@@ -114,6 +114,7 @@ registerProcessor('sonata-capture', SonataCapture);
 `;
 
 export class SonataAudioWeb extends WebPlugin implements SonataAudioPlugin {
+  async shareRecording(): Promise<void> { throw this.unimplemented('Use the browser audio export.'); }
   private ctx: AudioContext | null = null;
   private stream: MediaStream | null = null;
   private node: AudioNode | null = null;

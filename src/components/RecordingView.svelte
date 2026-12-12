@@ -5,6 +5,7 @@
   import { untrack } from 'svelte';
   import { bytes, dateTime, duration } from '../lib/format';
   import { t } from '../lib/i18n';
+  import { exportAudio } from '../lib/exportAudio';
   import { library, type Recording } from '../lib/library';
   import { load as loadPlayer, player, ready, seek as seekPlayer, stop as stopPlayer, toggle } from '../lib/player.svelte';
   import { NOTE_NAMES } from '../lib/music';
@@ -52,7 +53,10 @@
   }
 
   function menuItems(): MenuItem[] {
-    const items: MenuItem[] = [{ label: t('renameAction'), icon: 'pencil', onselect: () => (app.renaming = rec.id) }];
+    const items: MenuItem[] = [
+      { label: t('renameAction'), icon: 'pencil', onselect: () => (app.renaming = rec.id) },
+      { label: t('exportAudio'), icon: 'file', onselect: () => exportAudio(rec).catch((e) => toast(t('exportFailed', { msg: String(e) }))) },
+    ];
     if (!rec.projectId)
       items.push({
         label: t('useAsReference'),

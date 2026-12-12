@@ -1,7 +1,8 @@
 <script lang="ts">
   /** Tela inicial: a biblioteca em linhas de terminal, projetos primeiro e gravações depois. */
-  import { app, groupedRecordings, projectById, projectFromRecording, projectMatches, sortedRecordings, toast, totalSize } from '../lib/app.svelte';
+  import { app, loadLibrary, groupedRecordings, projectById, projectFromRecording, projectMatches, sortedRecordings, toast, totalSize } from '../lib/app.svelte';
   import { t } from '../lib/i18n';
+  import { exportAudio } from '../lib/exportAudio';
   import { isNative } from '../lib/library';
   import { prefs, applyPrefs } from '../lib/tuner.svelte';
   import Icon from './Icon.svelte';
@@ -17,7 +18,6 @@
     ondeleteproject,
   }: { onquick: () => void; onrenameproject: (id: string) => void; ondeleteproject: (id: string) => void } = $props();
 
-  let tab = $state<'recordings' | 'folders'>('recordings');
   let query = $state('');
   let menu = $state<{ anchor: HTMLElement; items: MenuItem[]; label: string } | null>(null);
   let profileOpen = $state(false);
@@ -76,6 +76,10 @@
       label: app.recordings.find((r) => r.id === id)?.title ?? t('more'),
       items: [
         { label: t('renameAction'), icon: 'pencil', onselect: () => (app.renaming = id) },
+        { label: t('exportAudio'), icon: 'file', onselect: async () => {
+          const rec = app.recordings.find((r) => r.id === id);
+          if (rec) await exportAudio(rec).catch((e) => toast(t('exportFailed', { msg: String(e) })));
+        } },
         {
           label: t('useAsReference'),
           icon: 'target',
@@ -121,16 +125,17 @@
     {#if query}<button class="ib sm" aria-label={t('close')} onclick={() => (query = '')}><Icon name="close" size={16} /></button>{/if}
   </div>
   <div class="tabs-row">
-    <div class="tabs" role="tablist">
-      <button class="tab" role="tab" aria-selected={tab === 'recordings'} onclick={() => (tab = 'recordings')}><Icon name="wave" size={16} />{t('tabRecordings')}</button>
-      <button class="tab" role="tab" aria-selected={tab === 'folders'} onclick={() => (tab = 'folders')}><Icon name="folder" size={16} />{t('tabFolders')}</button>
-    </div>
+<p class="cap">{t('tabRecordings')}</p>
     <span class="grow"></span>
     <button id="btn-sort" class="chip" bind:this={sortBtn} aria-haspopup="menu" aria-label={`${t('sortBy')}: ${sortLabel}`} onclick={() => sortMenu(sortBtn)}><Icon name="sort" size={15} /><span class="chip-v">{sortLabel}</span></button>
   </div>
 
-  {#if tab === 'folders'}
-    <section class="empty"><p>{t('foldersSoon')}</p></section>
+  {#if app.libraryError}
+    <section class="empty" role="alert">
+      <h2>{t('libraryUnavailable')}</h2>
+      <p>{app.libraryError}</p>
+      <button class="pill" onclick={() => void loadLibrary()}>{t('retry')}</button>
+    </section>
   {:else if app.loaded && empty}
     <section class="empty">
       <h2>{t('emptyTitle')}</h2>
@@ -167,8 +172,8 @@
 <MiniPlayer onopen={openRecording} />
 
 <footer class="dock">
-  <button id="btn-quick" class="cta" onclick={onquick}><span class="dot" aria-hidden="true"></span>{t('quickRecord')}</button>
-  <button id="btn-new-project" class="sq" aria-label={t('newProject')} title={t('newProject')} onclick={() => (app.referenceSheet = 'new')}><Icon name="folderPlus" size={22} /></button>
+  <button id="btn-quick" class="cta" disabled={!app.loaded || !!app.libraryError} onclick={onquick}><span class="dot" aria-hidden="true"></span>{t('quickRecord')}</button>
+  <button id="btn-new-project" class="sq" disabled={!app.loaded || !!app.libraryError} aria-label={t('newProject')} title={t('newProject')} onclick={() => (app.referenceSheet = 'new')}><Icon name="folderPlus" size={22} /></button>
 </footer>
 
 {#if menu}

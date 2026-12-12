@@ -14,6 +14,7 @@
  * índice JSON basta e não pede plugin de terceiros.
  */
 import { Capacitor } from '@capacitor/core';
+import { DurableIndex } from './native-index';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import type { RecordingResult } from 'sonata-audio';
 
@@ -68,6 +69,7 @@ interface Store {
   update(rec: Recording): Promise<void>;
   remove(id: string): Promise<void>;
   audioUrl(id: string): Promise<string>;
+  audioBlob(id: string): Promise<Blob>;
   pitch(id: string): Promise<PitchTrack | null>;
 }
 
@@ -96,100 +98,89 @@ function toBase64(data: Uint8Array): string {
 // ---------------------------------------------------------------- app nativo
 
 class NativeStore implements Store {
-  private index: Recording[] | null = null;
-  private projects: Project[] = [];
-  private writing: Promise<void> = Promise.resolve();
+  private metadata = new DurableIndex({
+    read: async (path) => {
+      try {
+        const result = await Filesystem.readFile({ path, directory: Directory.Data, encoding: Encoding.UTF8 });
+        return String(result.data);
+      } catch (error) {
+        if ((error as { code?: string })?.code === 'OS-PLUG-FILE-0008') return null;
+        throw error;
+      }
+    },
+    write: async (path, data) => {
+      await Filesystem.writeFile({ path, directory: Directory.Data, encoding: Encoding.UTF8, data, recursive: true });
+    },
+    rename: async (from, to) => {
+      // Filesystem implementations differ on replacing an existing destination.
+      // The verified pending file and backup survive a crash between these operations.
+      try { await Filesystem.deleteFile({ path: to, directory: Directory.Data }); }
+      catch (error) { if ((error as { code?: string })?.code !== 'OS-PLUG-FILE-0008') throw error; }
+      await Filesystem.rename({ from, to, directory: Directory.Data });
+    },
+    hasAudio: async () => {
+      try {
+        const { files } = await Filesystem.readdir({ path: 'recordings', directory: Directory.Data });
+        return files.some((f) => /\.(wav|mp3|m4a|aac|ogg|webm|pitch\.json)$/i.test(f.name));
+      } catch (error) {
+        if ((error as { code?: string })?.code === 'OS-PLUG-FILE-0008') return false;
+        throw error;
+      }
+    },
+  });
 
-  private async load(): Promise<Recording[]> {
-    if (this.index) return this.index;
-    try {
-      const r = await Filesystem.readFile({ path: 'recordings/index.json', directory: Directory.Data, encoding: Encoding.UTF8 });
-      const data = JSON.parse(String(r.data)) as { recordings?: Recording[]; projects?: Project[] };
-      this.index = data.recordings ?? [];
-      this.projects = data.projects ?? [];
-    } catch {
-      this.index = [];
-      this.projects = [];
-    }
-    return this.index;
-  }
-
-  /** Grava o índice numa fila, para duas mudanças seguidas não se atropelarem. */
-  private save(): Promise<void> {
-    const snapshot = JSON.stringify({ v: 2, recordings: this.index ?? [], projects: this.projects });
-    this.writing = this.writing
-      .catch(() => undefined)
-      .then(async () => {
-        await Filesystem.writeFile({
-          path: 'recordings/index.json',
-          directory: Directory.Data,
-          encoding: Encoding.UTF8,
-          data: snapshot,
-          recursive: true,
-        });
-      });
-    return this.writing;
-  }
-
-  async list(): Promise<Recording[]> {
-    return [...(await this.load())];
-  }
-
-  async listProjects(): Promise<Project[]> {
-    await this.load();
-    return [...this.projects];
-  }
+  async list(): Promise<Recording[]> { return (await this.metadata.read()).recordings; }
+  async listProjects(): Promise<Project[]> { return (await this.metadata.read()).projects; }
 
   async putProject(p: Project): Promise<void> {
-    await this.load();
-    this.projects = [p, ...this.projects.filter((x) => x.id !== p.id)];
-    await this.save();
+    await this.metadata.change((draft) => { draft.projects = [p, ...draft.projects.filter((x) => x.id !== p.id)]; });
   }
 
   async removeProject(id: string): Promise<void> {
-    await this.load();
-    this.projects = this.projects.filter((x) => x.id !== id);
-    await this.save();
+    await this.metadata.change((draft) => { draft.projects = draft.projects.filter((x) => x.id !== id); });
   }
 
   async addFile(rec: Recording, data: Uint8Array, track: PitchTrack): Promise<void> {
+    await this.metadata.read(); // Fail before touching files if metadata cannot be recovered.
     await Filesystem.writeFile({ path: fileName(rec), directory: Directory.Data, data: toBase64(data), recursive: true });
     await this.add(rec, null, track);
   }
 
   async add(rec: Recording, _result: RecordingResult | null, track: PitchTrack): Promise<void> {
+    await this.metadata.read();
     await Filesystem.writeFile({
-      path: `recordings/${rec.id}.pitch.json`,
-      directory: Directory.Data,
-      encoding: Encoding.UTF8,
-      data: JSON.stringify(track),
-      recursive: true,
+      path: `recordings/${rec.id}.pitch.json`, directory: Directory.Data,
+      encoding: Encoding.UTF8, data: JSON.stringify(track), recursive: true,
     });
-    const idx = await this.load();
-    idx.unshift(rec);
-    await this.save();
+    await this.metadata.change((draft) => { draft.recordings = [rec, ...draft.recordings.filter((r) => r.id !== rec.id)]; });
   }
 
   async update(rec: Recording): Promise<void> {
-    const idx = await this.load();
-    const i = idx.findIndex((r) => r.id === rec.id);
-    if (i >= 0) idx[i] = rec;
-    await this.save();
+    await this.metadata.change((draft) => {
+      const i = draft.recordings.findIndex((r) => r.id === rec.id);
+      if (i >= 0) draft.recordings[i] = rec;
+    });
   }
 
   async remove(id: string): Promise<void> {
-    const idx = await this.load();
-    const rec = idx.find((r) => r.id === id);
-    this.index = idx.filter((r) => r.id !== id);
-    await this.save();
+    const rec = (await this.list()).find((r) => r.id === id);
+    await this.metadata.change((draft) => { draft.recordings = draft.recordings.filter((r) => r.id !== id); });
     for (const path of [fileName(rec ?? { id }), `recordings/${id}.pitch.json`]) {
       await Filesystem.deleteFile({ path, directory: Directory.Data }).catch(() => undefined);
     }
   }
 
+  async audioBlob(id: string): Promise<Blob> {
+    const rec = (await this.list()).find((r) => r.id === id);
+    if (!rec) throw new Error('missing');
+    const { data } = await Filesystem.readFile({ path: fileName(rec), directory: Directory.Data });
+    if (data instanceof Blob) return data;
+    return new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: rec.mime || 'audio/wav' });
+  }
+
   async audioUrl(id: string): Promise<string> {
     // O caminho absoluto muda entre atualizações do app no iOS: sempre pede de novo.
-    const rec = (await this.load()).find((r) => r.id === id);
+    const rec = (await this.list()).find((r) => r.id === id);
     const { uri } = await Filesystem.getUri({ path: fileName(rec ?? { id }), directory: Directory.Data });
     return Capacitor.convertFileSrc(uri);
   }
@@ -294,6 +285,12 @@ class WebStore implements Store {
     const u = this.urls.get(id);
     if (u) URL.revokeObjectURL(u);
     this.urls.delete(id);
+  }
+
+  async audioBlob(id: string): Promise<Blob> {
+    const blob = await this.tx<Blob>(['audio'], 'readonly', (tx) => tx.objectStore('audio').get(id));
+    if (!blob) throw new Error('missing');
+    return blob;
   }
 
   async audioUrl(id: string): Promise<string> {

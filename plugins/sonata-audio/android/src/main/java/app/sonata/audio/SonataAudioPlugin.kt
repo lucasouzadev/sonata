@@ -12,6 +12,9 @@ import com.getcapacitor.annotation.PermissionCallback
 import android.net.Uri
 import org.json.JSONObject
 import java.io.File
+import android.content.Intent
+import android.content.ClipData
+import androidx.core.content.FileProvider
 
 @CapacitorPlugin(
     name = "SonataAudio",
@@ -130,6 +133,34 @@ class SonataAudioPlugin : Plugin() {
 
     /** Mesmo lugar que o Directory.Data do plugin Filesystem (filesDir no Android). */
     private fun recordingsDir() = File(context.filesDir, "recordings")
+
+    @PluginMethod
+    fun shareRecording(call: PluginCall) {
+        val id = call.getString("id") ?: ""
+        val ext = call.getString("extension") ?: ""
+        if (!id.matches(Regex("[A-Za-z0-9_-]{1,64}")) || !ext.matches(Regex("[A-Za-z0-9]{1,10}"))) {
+            call.reject("Invalid recording", "BAD_ID")
+            return
+        }
+        try {
+            val source = File(recordingsDir(), "$id.$ext")
+            if (!source.isFile) { call.reject("Audio file not found", "MISSING_AUDIO"); return }
+            val directory = File(context.cacheDir, "sonata-exports").apply { mkdirs() }
+            val exported = File(directory, source.name)
+            source.copyTo(exported, overwrite = true)
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", exported)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = call.getString("mime") ?: "audio/wav"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newRawUri("Sonata audio", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            activity.runOnUiThread {
+                try { activity.startActivity(Intent.createChooser(intent, null)); call.resolve() }
+                catch (error: Exception) { call.reject("Share sheet unavailable", "SHARE_FAILED", error) }
+            }
+        } catch (error: Exception) { call.reject("Could not export audio", "SHARE_FAILED", error) }
+    }
 
     private fun describe(r: TunerEngine.Recording, id: String, reason: String): JSObject {
         val o = JSObject()

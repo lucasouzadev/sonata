@@ -21,6 +21,7 @@ import time
 import wave
 
 from playwright.sync_api import sync_playwright
+from smoke_metrics import judge_pitch
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "web-smoke"
 CHROME = os.environ.get("CHROME_PATH", "/usr/bin/google-chrome")
@@ -114,13 +115,29 @@ try:
         page.click("#btn-settings")
         page.wait_for_timeout(800)
         page.screenshot(path=f"{OUT}/3-ajustes-latencia.png")
-        result = page.evaluate(
-            """() => new Promise((resolve) => {
+        samples = page.evaluate(
+            """async () => {
+                const results = [];
                 const orig = console.log;
-                console.log = (...a) => { if (a[0] === '[sonata-latencia]') { console.log = orig; resolve(a[1]); } orig(...a); };
-                document.querySelector('#btn-copy').click();
-            })"""
+                try {
+                    for (let i = 0; i < 20; i++) {
+                        const snapshot = await new Promise((resolve) => {
+                            console.log = (...a) => {
+                                if (a[0] === '[sonata-latencia]') { console.log = orig; resolve(a[1]); }
+                                orig(...a);
+                            };
+                            document.querySelector('#btn-copy').click();
+                        });
+                        results.push(JSON.parse(snapshot));
+                        await new Promise((resolve) => setTimeout(resolve, 100));
+                    }
+                    return results;
+                } finally { console.log = orig; }
+            }"""
         )
+        result = json.dumps(samples[-1])
+        with open(f"{OUT}/pitch-samples.json", "w", encoding="utf-8") as f:
+            json.dump(samples, f, indent=2)
         page.click("#sheet-settings [data-close]")
         page.wait_for_timeout(400)
 
@@ -158,7 +175,8 @@ try:
     data = json.loads(result or "{}")
     lp = data.get("lastPitch") or {}
     note, cents = lp.get("note"), lp.get("cents")
-    tuned = note == EXPECT_NOTE and cents is not None and abs(cents - EXPECT_CENTS) <= 2
+    precision = judge_pitch(samples, EXPECT_NOTE, EXPECT_CENTS)
+    tuned = precision["passed"]
     recorded = top_note == EXPECT_NOTE and cards == 1 and cards_after_reload == 1
     ok = tuned and recorded
 
@@ -170,6 +188,7 @@ try:
     summary("## Afinador na web (Chrome sem janela, microfone falso)")
     summary(f"- Som tocado: **{EXPECT_NOTE} {EXPECT_CENTS:+.0f} cents** ({FREQ:.1f} Hz)")
     summary(f"- Detectado: **{note or 'nada'} {'' if cents is None else f'{cents:+.1f} cents'}** {'✅' if tuned else '❌'} (roda mostrou: {readout or 'nada'})")
+    summary(f"- Janela estável: **{precision['withinTolerance']}/{precision['samples']}** amostras na nota esperada e dentro de ±2 cents; mediana {precision['medianCents']} cents. Exige ao menos 90%; amostras brutas em pitch-samples.json.")
     summary(f"- Gravação de 4 s: nota mais tocada **{top_note or 'nada'}**, {cards} card na biblioteca, {cards_after_reload} depois de recarregar {'✅' if recorded else '❌'}")
     summary(f"- Captura: {info.get('source', '?')}, {info.get('sampleRate', '?')} Hz, janela {info.get('windowSize', '?')}")
     summary(f"- {data.get('eventsPerSecond', 0)} eventos/s, {data.get('fps', 0)} fps")

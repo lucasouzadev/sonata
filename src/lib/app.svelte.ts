@@ -3,6 +3,7 @@ import { ALGO_VERSION, analyzeTake, summarize, type TakeAnalysis } from './analy
 import { bytes, dateTime } from './format';
 import { locale, t } from './i18n';
 import type { ImportedAudio } from './importAudio';
+import { LibraryIndexError } from './native-index';
 import { library, newProjectId, newRecordingId, type Project, type Recording } from './library';
 import { computeStats, type PitchTrack } from './pitch';
 import { close as closePlayer } from './player.svelte';
@@ -25,6 +26,7 @@ export const app = $state({
   /** Projeto com o sheet de nova referência aberto ('new' = criar projeto). */
   referenceSheet: null as string | null,
   loaded: false,
+  libraryError: '',
   openId: null as string | null,
   toast: null as { text: string; key: number } | null,
   renaming: null as string | null,
@@ -43,7 +45,9 @@ export async function loadLibrary(): Promise<void> {
     const [recs, projects] = await Promise.all([library.list(), library.listProjects()]);
     app.recordings = recs;
     app.projects = projects;
+    app.libraryError = '';
   } catch (e) {
+    app.libraryError = e instanceof LibraryIndexError ? t('libraryRecovery') : t('loadFailed', { msg: e instanceof Error ? e.message : String(e) });
     toast(t('loadFailed', { msg: e instanceof Error ? e.message : String(e) }));
   } finally {
     app.loaded = true;
@@ -152,12 +156,13 @@ export async function renameRecording(id: string, title: string): Promise<void> 
   const clean = title.trim().slice(0, 80);
   if (!r || !clean || clean === r.title) return;
   const next = { ...r, title: clean };
-  app.recordings = app.recordings.map((x) => (x.id === id ? next : x));
   await library.update($state.snapshot(next) as Recording);
+  app.recordings = app.recordings.map((x) => (x.id === id ? next : x));
 }
 
 export async function deleteRecording(id: string): Promise<void> {
   const rec = app.recordings.find((x) => x.id === id);
+  await library.remove(id);
   app.recordings = app.recordings.filter((x) => x.id !== id);
   if (app.openId === id) {
     app.openId = null;
@@ -165,7 +170,6 @@ export async function deleteRecording(id: string): Promise<void> {
     app.screen = rec?.projectId ? 'project' : 'library';
   }
   closePlayer(id);
-  await library.remove(id);
   const p = app.projects.find((x) => x.referenceId === id);
   if (p) {
     // Sem referência, os takes ficam guardados, sem comparação até entrar outra.
@@ -176,9 +180,9 @@ export async function deleteRecording(id: string): Promise<void> {
 }
 
 export async function deleteRecordingSilently(id: string): Promise<void> {
+  await library.remove(id);
   app.recordings = app.recordings.filter((x) => x.id !== id);
   closePlayer(id);
-  await library.remove(id);
 }
 
 // ---------------------------------------------------------------- projetos
@@ -207,13 +211,13 @@ function lastActivity(p: Project): string {
 }
 
 async function saveProject(p: Project): Promise<void> {
-  app.projects = [p, ...app.projects.filter((x) => x.id !== p.id)];
   await library.putProject($state.snapshot(p) as Project);
+  app.projects = [p, ...app.projects.filter((x) => x.id !== p.id)];
 }
 
 async function saveRecording(r: Recording): Promise<void> {
-  app.recordings = app.recordings.map((x) => (x.id === r.id ? r : x));
   await library.update($state.snapshot(r) as Recording);
+  app.recordings = app.recordings.map((x) => (x.id === r.id ? r : x));
 }
 
 export async function createProject(name: string): Promise<Project> {
