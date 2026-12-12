@@ -14,7 +14,8 @@ public class SonataAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "stopTuner", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "startRecording", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stopRecording", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "cancelRecording", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "cancelRecording", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "shareRecording", returnType: CAPPluginReturnPromise)
     ]
 
     private var engine: TunerEngine?
@@ -179,6 +180,36 @@ public class SonataAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         return !id.isEmpty && id.count <= 64 && id.unicodeScalars.allSatisfy {
             ($0.isASCII && CharacterSet.alphanumerics.contains($0)) || $0 == "-" || $0 == "_"
         }
+    }
+
+    @objc func shareRecording(_ call: CAPPluginCall) {
+        guard let id = call.getString("id"), Self.validId(id),
+              let ext = call.getString("extension"), !ext.isEmpty, ext.count <= 10,
+              ext.unicodeScalars.allSatisfy({ $0.isASCII && CharacterSet.alphanumerics.contains($0) }) else {
+            call.reject("Invalid recording", "BAD_ID")
+            return
+        }
+        do {
+            let url = try recordingsDir().appendingPathComponent("\(id).\(ext)")
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                call.reject("Audio file not found", "MISSING_AUDIO")
+                return
+            }
+            DispatchQueue.main.async {
+                guard let presenter = self.bridge?.viewController else {
+                    call.reject("Share sheet unavailable", "SHARE_FAILED")
+                    return
+                }
+                let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+                sheet.popoverPresentationController?.sourceView = presenter.view
+                sheet.popoverPresentationController?.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 1, height: 1)
+                sheet.completionWithItemsHandler = { _, _, _, error in
+                    if let error = error { call.reject(error.localizedDescription, "SHARE_FAILED", error) }
+                    else { call.resolve() }
+                }
+                presenter.present(sheet, animated: true)
+            }
+        } catch { call.reject(error.localizedDescription, "SHARE_FAILED", error) }
     }
 
     private func describe(_ r: TunerEngine.Recording, id: String, reason: String) -> [String: Any] {

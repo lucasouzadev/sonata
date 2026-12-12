@@ -16,6 +16,14 @@
 | :---: | :---: | :---: |
 | <img src="docs/screenshots/afinador.png" width="240" alt="Tela do afinador com a roda cromática e a nota Lá, 5 cents acima"> | <img src="docs/screenshots/projeto-progresso.png" width="240" alt="Projeto com referência, linha de progresso e lista de takes"> | <img src="docs/screenshots/desktop.png" width="420" alt="Layout de desktop com biblioteca ao lado do afinador"> |
 
+## Experimente e explore
+
+- **Quero usar:** abra o [Sonata no navegador](https://sonata-snowy.vercel.app), permita o microfone e experimente afinar e gravar um trecho.
+- **Quero avaliar o código:** percorra o [guia técnico](docs/ENGINEERING.md), do plugin de áudio aos testes de análise.
+- **Quero contribuir:** confira o [setup e os testes](CONTRIBUTING.md).
+
+Projeto pessoal de **Lucas Souza**, desenvolvido com apoio de IA. O MVP está em validação de áudio em aparelhos.
+
 ## Destaques técnicos
 
 - **Detector de nota em três linguagens** (TypeScript, Swift, Kotlin), todos com o método McLeod (MPM) e os mesmos resultados em sinais sintéticos, com erro abaixo de 0,1 cent.

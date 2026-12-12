@@ -268,6 +268,19 @@ def part_tuner(p) -> None:
         page.wait_for_selector("dialog[open] .info-list")
         sheet_close(page)
 
+    @step(P, "Exportar preserva o WAV original fora da biblioteca")
+    def _():
+        page.click("#btn-more")
+        with page.expect_download() as downloaded:
+            menu_pick(page, "Exportar áudio")
+        download = downloaded.value
+        check(download.suggested_filename.endswith(".wav"), "não exportou WAV")
+        path = download.path()
+        with wave.open(str(path), "rb") as audio:
+            check(audio.getnframes() > 0, "exportou áudio vazio")
+            check(audio.getnchannels() == 1, "formato inesperado")
+        return download.suggested_filename
+
     @step(P, "Gravação curta demais é descartada")
     def _():
         page.click("#btn-new-take")  # + grava outra

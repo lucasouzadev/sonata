@@ -4,6 +4,12 @@
  */
 const pt = {
   library: 'Biblioteca',
+  libraryUnavailable: 'Biblioteca indisponível',
+  libraryRecovery: 'Não consegui recuperar o índice da biblioteca. Seus arquivos foram preservados. Tente novamente; não desinstale o app nem limpe os dados.',
+  retry: 'Tentar novamente',
+  exportAudio: 'Exportar áudio',
+  exportFailed: 'Não consegui exportar o áudio: {msg}',
+  micUnavailable: 'Nenhum microfone foi encontrado. Conecte um microfone e tente novamente.',
   quickRecord: 'Gravação rápida',
   emptyTitle: 'Nenhuma gravação ainda',
   emptyBody: 'Toque em Gravação rápida para afinar e gravar. Tudo fica guardado neste aparelho.',
@@ -47,7 +53,7 @@ const pt = {
   noNotes: 'Nenhuma nota reconhecida nesta gravação.',
   chartHint: 'Amarelo: no tom, até 15 cents. Tinta: até 35. Coral: fora do tom. Toque para pular.',
   webStorage:
-    'No navegador, as gravações ficam guardadas só neste navegador. O Safari pode apagá-las se o site ficar 7 dias sem uso; no app instalado isso não acontece.',
+    'As gravações ficam neste navegador e podem ser removidas ao limpar os dados ou por políticas de armazenamento. Exporte os áudios importantes. O app nativo também perde os dados ao ser desinstalado.',
   loadFailed: 'Não consegui abrir a biblioteca: {msg}',
   audioMissing: 'Não achei o áudio desta gravação.',
   testSettings: 'Ajustes do afinador',
@@ -226,6 +232,12 @@ type Dict = typeof pt;
 
 const en: Dict = {
   library: 'Library',
+  libraryUnavailable: 'Library unavailable',
+  libraryRecovery: 'The library index could not be recovered. Your files have been preserved. Try again; do not uninstall the app or clear its data.',
+  retry: 'Try again',
+  exportAudio: 'Export audio',
+  exportFailed: 'Could not export the audio: {msg}',
+  micUnavailable: 'No microphone was found. Connect a microphone and try again.',
   quickRecord: 'Quick Record',
   emptyTitle: 'No recordings yet',
   emptyBody: 'Tap Quick Record to tune and record. Everything stays on this device.',
@@ -269,7 +281,7 @@ const en: Dict = {
   noNotes: 'No notes recognized in this recording.',
   chartHint: 'Yellow: in tune, within 15 cents. Ink: within 35. Coral: out of tune. Tap to jump.',
   webStorage:
-    'In the browser, recordings are kept only in this browser. Safari may erase them if the site goes unused for 7 days; the installed app does not.',
+    'Recordings live in this browser and may be removed when you clear its data or by storage policies. Export important audio. Uninstalling the native app also removes its data.',
   loadFailed: 'Could not open the library: {msg}',
   audioMissing: 'Could not find the audio for this recording.',
   testSettings: 'Tuner settings',
