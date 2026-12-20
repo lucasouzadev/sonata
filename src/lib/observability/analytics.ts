@@ -39,7 +39,7 @@ export async function initAnalytics(): Promise<void> {
     persistence: 'localStorage',
     before_send: (event) => scrubPosthogEvent(event)
   });
-  posthog.register({ app_env: APP_ENV, release: RELEASE ?? 'dev' });
+  posthog.register({ app: 'sonata', app_env: APP_ENV, release: RELEASE ?? 'dev' });
   client = posthog as unknown as PostHogLike;
   for (const [name, props] of queue.splice(0)) client.capture(name, props);
 }

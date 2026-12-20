@@ -13,7 +13,7 @@ Nunca sai do aparelho: áudio, nome de take ou projeto, notas tocadas, link ou a
 | `project_created` | um projeto foi criado | `source`: `loose_recording` \| `reference_sheet` \| `record_now` |
 | `observability_test` | só fora de production, com `?obs-test=1` | — |
 
-Todo evento leva `app_env` (`production` \| `preview`) e `release` (`sonata-web@<versão>+<sha>`).
+Todo evento leva `app` (`sonata`), `app_env` (`production` \| `preview`) e `release` (`sonata-web@<versão>+<sha>`). O PostHog é um projeto único para os 5 apps (o plano permite 1 projeto): filtre sempre por `app`.
 
 ## Sentry (`sonata-web`)
 Erros não tratados, mais falhas tratadas com código fixo: `library_load_failed`, `recording_save_failed`, `tuner_start_failed` (permissão negada e microfone ausente não contam). Mensagens passam por `redactText`; sem usuário, request, breadcrumbs de console ou contexto do app.
