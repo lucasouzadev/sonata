@@ -22,6 +22,7 @@
   import { t } from './lib/i18n';
   import { initTheme } from './lib/theme.svelte';
   import { initTuner, setTunerHooks, startTuner, stopRecording, stopTuner, tuner } from './lib/tuner.svelte';
+  import { track, trackScreen } from './lib/observability/analytics';
 
   initTheme();
   initTuner();
@@ -59,6 +60,9 @@
   });
   void loadLibrary();
 
+  // One `$pageview` per screen; the path is the screen name, never an id or a title.
+  $effect(() => trackScreen(`/${app.screen}`));
+
   const openRec = $derived(app.openId ? (app.recordings.find((r) => r.id === app.openId) ?? null) : null);
 
   function quickRecord() {
@@ -67,6 +71,7 @@
     app.recordTarget = null;
     app.screen = 'recorder';
     void startTuner();
+    track('tuner_started', { target: 'quick' });
   }
 
   function recordTake(projectId: string) {
@@ -75,6 +80,7 @@
     app.recordTarget = { projectId, role: 'take' };
     app.screen = 'recorder';
     void startTuner();
+    track('tuner_started', { target: 'take' });
   }
 
   /** "Gravar agora" no sheet de referência; 'new' cria o projeto antes. */
@@ -84,7 +90,8 @@
     app.openId = null;
     app.screen = 'recorder';
     void startTuner();
-    const projectId = target === 'new' ? (await createProject(name)).id : target;
+    track('tuner_started', { target: 'reference' });
+    const projectId = target === 'new' ? (await createProject(name, 'record_now')).id : target;
     app.projectId = projectId;
     app.recordTarget = { projectId, role: 'reference' };
   }

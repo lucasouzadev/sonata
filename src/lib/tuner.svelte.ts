@@ -12,6 +12,7 @@ import type { PitchEvent, RecordingResult, TunerInfo } from 'sonata-audio';
 
 import { RateMeter, Series } from '../stats';
 import { t } from './i18n';
+import { captureError } from './observability/sentry';
 import { newRecordingId } from './library';
 import { INSTRUMENTS, tuneClass } from './music';
 import { centsOff, emptyTrack, noteName, pushFrame, type PitchTrack } from './pitch';
@@ -192,6 +193,8 @@ export async function startTuner(): Promise<boolean> {
     const msg = e instanceof Error ? e.message : String(e);
     const denied = msg.includes('negada') || msg.toLowerCase().includes('denied') || msg.includes('NotAllowed');
     const unavailable = /NotFound|device not found|no.*microphone/i.test(msg);
+    // Permission and missing microphone are the person's choice or hardware, not bugs.
+    if (!denied && !unavailable) captureError('tuner_start_failed', e);
     hooks.notify?.(denied ? t('noPermission') : unavailable ? t('micUnavailable') : t('cantStart', { msg }));
     tuner.running = false;
     return false;

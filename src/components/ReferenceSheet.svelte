@@ -52,7 +52,7 @@
 
   async function ensureProject(fallback: string): Promise<string> {
     if (!isNew && target) return target;
-    const p = await createProject(name.trim() || fallback);
+    const p = await createProject(name.trim() || fallback, 'reference_sheet');
     return p.id;
   }
 

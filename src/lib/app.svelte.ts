@@ -8,6 +8,9 @@ import { library, newProjectId, newRecordingId, type Project, type Recording } f
 import { computeStats, type PitchTrack } from './pitch';
 import { close as closePlayer } from './player.svelte';
 import { prefs, type Ended } from './tuner.svelte';
+import { track as trackEvent } from './observability/analytics';
+import { roundSeconds, type ProjectSource } from './observability/events';
+import { captureError } from './observability/sentry';
 
 export type Screen = 'library' | 'recorder' | 'recording' | 'project';
 
@@ -48,6 +51,7 @@ export async function loadLibrary(): Promise<void> {
     app.libraryError = '';
   } catch (e) {
     app.libraryError = e instanceof LibraryIndexError ? t('libraryRecovery') : t('loadFailed', { msg: e instanceof Error ? e.message : String(e) });
+    captureError('library_load_failed', e);
     toast(t('loadFailed', { msg: e instanceof Error ? e.message : String(e) }));
   } finally {
     app.loaded = true;
@@ -134,10 +138,12 @@ export async function saveEnded(e: Ended): Promise<Recording | null> {
   try {
     await library.add(rec, result, track);
   } catch (err) {
+    captureError('recording_save_failed', err);
     toast(t('saveFailed', { msg: err instanceof Error ? err.message : String(err) }));
     return null;
   }
   app.recordings = [rec, ...app.recordings.filter((r) => r.id !== rec.id)];
+  trackEvent('take_recorded', { seconds: roundSeconds(rec.durationMs), role: target?.role ?? 'loose' });
   if (target?.role === 'reference') await setReference(target.projectId, rec.id);
   const reasonText =
     result.reason === 'background'
@@ -220,7 +226,7 @@ async function saveRecording(r: Recording): Promise<void> {
   app.recordings = app.recordings.map((x) => (x.id === r.id ? r : x));
 }
 
-export async function createProject(name: string): Promise<Project> {
+export async function createProject(name: string, source: ProjectSource): Promise<Project> {
   const p: Project = {
     id: newProjectId(),
     name: name.trim().slice(0, 80) || t('projectDefault', { n: app.projects.length + 1 }),
@@ -229,6 +235,7 @@ export async function createProject(name: string): Promise<Project> {
     color: app.projects.length % 8,
   };
   await saveProject(p);
+  trackEvent('project_created', { source });
   return p;
 }
 
@@ -278,7 +285,7 @@ export async function setReference(projectId: string, recId: string): Promise<vo
 export async function projectFromRecording(recId: string): Promise<Project | null> {
   const rec = app.recordings.find((r) => r.id === recId);
   if (!rec) return null;
-  const p = await createProject(rec.title);
+  const p = await createProject(rec.title, 'loose_recording');
   await setReference(p.id, rec.id);
   return p;
 }
