@@ -1122,6 +1122,7 @@ button:disabled {
 /* O erro é a informação: quebra a linha em vez de cortar. */
 .err-row .ln .k {
   white-space: normal;
+  line-height: 1.35;
 }
 
 @container (min-width: 900px) {
