@@ -154,7 +154,7 @@ button:disabled {
 }
 
 /* Desktop: o app dentro de um monitor, biblioteca à esquerda e a tela ativa à direita. */
-@media (min-width: 900px) {
+@media (min-width: 900px) and (min-height: 560px) {
   html,
   body {
     background: var(--page, var(--bez));
@@ -264,7 +264,7 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
-@media (min-width: 900px) {
+@media (min-width: 900px) and (min-height: 560px) {
   .dock {
     padding-bottom: 20px;
   }
@@ -1119,6 +1119,11 @@ button:disabled {
   content: none;
 }
 
+/* O erro é a informação: quebra a linha em vez de cortar. */
+.err-row .ln .k {
+  white-space: normal;
+}
+
 @container (min-width: 900px) {
   .gx {
     display: grid;
@@ -1714,5 +1719,201 @@ button:disabled {
   .spinner {
     animation: none !important;
     transition: none;
+  }
+}
+
+/* ------------------------------------------------------------ tamanhos de tela */
+
+/* Botão principal: largo no celular, sem virar uma faixa no computador. */
+.cta {
+  max-width: 640px;
+}
+
+.rec-dock {
+  justify-content: center;
+}
+
+/* Monitor grande: a moldura para de crescer e fica no centro da página. */
+@media (min-width: 1024px) and (min-height: 560px) {
+  .crt {
+    max-width: 1760px;
+    max-height: 1120px;
+    margin: 0 auto;
+    position: relative;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+}
+
+/* Tablet em pé: conteúdo e botão na mesma coluna central. */
+@media (min-width: 700px) and (max-width: 1023px) and (min-height: 560px) {
+  .scroll,
+  .dock,
+  .mini {
+    --gut: max(30px, calc((100cqw - 640px) / 2));
+  }
+}
+
+/* Dobrável fechado e celular muito estreito. */
+@media (max-width: 340px) {
+  .nd {
+    font-size: 11px;
+  }
+  .cta {
+    padding: 0 8px;
+    letter-spacing: 0.02em;
+  }
+  .dock {
+    gap: 6px;
+  }
+  .ln .k {
+    white-space: normal;
+  }
+  .welcome,
+  .welcome ol {
+    gap: 10px;
+  }
+  .library > .hd {
+    margin-bottom: 10px;
+  }
+}
+
+/* Janela baixa (notebook pequeno, celular deitado): voltar e título na mesma linha. */
+@media (min-width: 500px) and (max-height: 640px) {
+  .bar {
+    float: left;
+    margin: 0 14px 0 0;
+  }
+  .bar .back {
+    max-width: 240px;
+  }
+  .bar + .hd {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 14px;
+    min-height: 44px;
+    margin: 0 0 8px;
+    padding-top: 6px;
+  }
+  .bar + .hd .ttl {
+    font-size: 30px;
+  }
+}
+
+/* Celular deitado: o que importa fica lado a lado, sem rolar. */
+@media (min-width: 500px) and (max-height: 500px) {
+  .scroll {
+    padding-top: calc(var(--safe-top) + 6px);
+    padding-bottom: 14px;
+    -webkit-mask-image: linear-gradient(#000 calc(100% - 12px), transparent);
+    mask-image: linear-gradient(#000 calc(100% - 12px), transparent);
+  }
+  .dock {
+    padding-top: 4px;
+    padding-bottom: calc(var(--safe-bottom) + 8px);
+    justify-content: center;
+  }
+  .cta {
+    min-height: 46px;
+  }
+
+  .library > .hd {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    margin: 0 0 8px;
+  }
+  .library > .hd .ttl {
+    font-size: 34px;
+  }
+  .welcome {
+    max-width: none;
+    gap: 8px;
+  }
+  .welcome h2 {
+    font-size: 22px;
+  }
+  .welcome ol {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .welcome li {
+    gap: 8px;
+  }
+  .welcome .n {
+    width: 22px;
+    height: 22px;
+  }
+  .welcome li p {
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  /* Afinador: a roda à esquerda; a régua, a frase e o painel à direita. */
+  .recorder {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto auto 1fr;
+    column-gap: 28px;
+    align-content: start;
+  }
+  .recorder .bar {
+    grid-area: 1 / 1;
+    margin: 0;
+  }
+  .recorder .hd {
+    grid-area: 1 / 2;
+  }
+  .recorder .wheel-wrap {
+    display: contents;
+  }
+  .recorder .wheel {
+    grid-area: 2 / 1 / 5 / 2;
+    width: calc(100vh - 134px);
+    width: calc(100svh - var(--safe-top) - var(--safe-bottom) - 134px);
+    margin: 0;
+  }
+  .recorder .nd {
+    grid-area: 2 / 2;
+  }
+  .recorder .status,
+  .recorder .mic-off {
+    grid-area: 3 / 2;
+    justify-self: center;
+    margin-top: 0;
+  }
+  .recorder .panel {
+    grid-area: 4 / 2;
+    align-self: start;
+    width: 100%;
+    margin-top: 8px;
+  }
+  .recorder .cell {
+    min-height: 48px;
+    padding: 3px 12px;
+  }
+
+  .result {
+    margin-bottom: 4px;
+  }
+  .result .big {
+    font-size: 34px;
+  }
+  .pitch-chart:not(.compact) {
+    height: clamp(96px, calc(100vh - 220px), 300px);
+    height: clamp(96px, calc(100svh - 220px), 300px);
+  }
+}
+
+@media (min-width: 640px) and (max-height: 500px) {
+  .gx {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 240px);
+    gap: 24px;
+    align-items: start;
+  }
+  .gx .side-col > .cap {
+    margin-top: 0;
   }
 }

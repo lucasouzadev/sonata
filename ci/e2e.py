@@ -16,8 +16,12 @@ falha. Capturas e o resumo ficam na pasta de saída.
   4. clareza: primeira visita, exemplo sem microfone, microfone negado, voltar do
      navegador, tela estreita e computador, sem ação escondida nem dado técnico.
 
+  5. tamanhos: as mesmas telas do dobrável de 280 px ao monitor ultralargo, em pé
+     e deitado: nada sai da tela e o que importa aparece sem rolar;
+  6. guardar: navegador que recusa Blob e áudio guardado no formato antigo.
+
 Uso: python3 ci/e2e.py <pasta de saída> [partes]
-Partes: afinador, referencia, importar, clareza (separadas por vírgula; padrão: todas).
+Partes: afinador, referencia, importar, clareza, guardar, tamanhos (separadas por vírgula; padrão: todas).
 Variáveis: CHROME_PATH (padrão /usr/bin/google-chrome), PORT (padrão 4174).
 """
 
@@ -829,9 +833,157 @@ def part_clarity(p) -> None:
     browser.close()
 
 
+# ------------------------------------------------------------------ tamanhos
+
+SIZES = [
+    (280, 653), (320, 568), (360, 640), (390, 844), (430, 932),  # celular em pé e dobrável
+    (568, 320), (667, 375), (844, 390), (932, 430),  # celular deitado
+    (600, 960), (768, 1024), (820, 1180),  # tablet
+    (1024, 600), (1024, 768), (1366, 768), (1920, 1080), (2560, 1440), (3440, 1440),  # computador
+]  # fmt: skip
+
+LAYOUT = """(must) => {
+  const W = innerWidth, H = innerHeight, bad = [];
+  const box = (e) => e.getBoundingClientRect();
+  const seen = (e) => { const r = box(e); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
+  const name = (e) => (e.id || e.innerText || e.className || '').toString().trim().slice(0, 24);
+  if (document.documentElement.scrollWidth > W) bad.push('rolagem lateral');
+  for (const e of document.querySelectorAll('button, input, h1, h2, .nd, .status, .pitch-chart')) {
+    if (!seen(e)) continue;
+    const r = box(e);
+    if (r.left < -1 || r.right > W + 1) bad.push('sai da tela: ' + name(e));
+    if (e.tagName === 'BUTTON' && e.scrollWidth > e.clientWidth + 2) bad.push('texto maior que o botão: ' + name(e));
+  }
+  for (const e of document.querySelectorAll('.pane.screen .back .t, .err-row .k'))
+    if (seen(e) && e.scrollWidth > e.clientWidth + 1 && !(e.matches('.back .t') && box(e).width > 90)) bad.push('texto cortado: ' + name(e));
+  for (const e of document.querySelectorAll('.cta')) if (seen(e) && box(e).width > 760) bad.push('botão largo demais: ' + Math.round(box(e).width));
+  const docks = [...document.querySelectorAll('.dock')].filter(seen);
+  for (const d of docks) if (box(d).bottom > H + 1) bad.push('rodapé fora da janela');
+  for (const sel of must) {
+    const e = document.querySelector(sel);
+    if (!e || !seen(e)) { bad.push('não apareceu: ' + sel); continue; }
+    const main = e.closest('main');
+    const end = main ? box(main).bottom : H;
+    if (box(e).bottom > end + 1 || box(e).top < -1) bad.push('só aparece rolando: ' + sel);
+  }
+  return bad;
+}"""
+
+
+NO_BLOB = """() => {
+  const put = IDBObjectStore.prototype.put;
+  IDBObjectStore.prototype.put = function (v, ...k) {
+    if (v instanceof Blob) throw new DOMException('Blob recusado', 'DataCloneError');
+    return put.call(this, v, ...k);
+  };
+}"""
+
+# Troca os áudios guardados pelo formato antigo (Blob), como em quem já usava o app.
+OLD_AUDIO = """() => new Promise((ok, no) => {
+  const open = indexedDB.open('sonata');
+  open.onsuccess = () => {
+    const tx = open.result.transaction('audio', 'readwrite');
+    let n = 0;
+    tx.objectStore('audio').openCursor().onsuccess = (e) => {
+      const c = e.target.result;
+      if (!c) return;
+      if (!(c.value instanceof Blob)) c.update(new Blob([c.value.data], { type: c.value.mime }));
+      n++;
+      c.continue();
+    };
+    tx.oncomplete = () => { open.result.close(); ok(n); };
+    tx.onerror = () => no(tx.error);
+  };
+})"""
+
+
+def part_storage(p) -> None:
+    """O WebKit recusa Blob no IndexedDB em sessão temporária: o áudio é guardado em bytes."""
+    global current_page
+    P = "Guardar áudio"
+    browser, page = open_browser(p, A3_WAV)
+    current_page = page
+
+    def plays() -> None:
+        page.locator(".take-row").last.click()
+        page.wait_for_selector("#btn-play:not([disabled])")
+        page.click("#btn-play")
+        page.wait_for_selector(".pt.on", timeout=5000)
+
+    @step(P, "Navegador que recusa Blob: o exemplo abre e toca")
+    def _():
+        page.evaluate(f"({NO_BLOB})()")
+        page.click("#btn-example")
+        page.wait_for_selector(".take-row", timeout=20000)
+        plays()
+
+    @step(P, "Áudio guardado no formato antigo continua tocando")
+    def _():
+        n = page.evaluate(OLD_AUDIO)
+        check(n == 3, f"{n} áudios guardados, eram 3")
+        page.goto(BASE)
+        page.locator("[data-testid=project-grid] .lrow-main").first.click()
+        page.wait_for_selector(".take-row")
+        plays()
+
+    browser.close()
+
+
+def part_sizes(p) -> None:
+    part = "tamanhos"
+    browser, page = open_browser(p, A3_WAV)
+
+    def every_size(screen: str, must: list[str]) -> str:
+        bad = []
+        for w, h in SIZES:
+            page.set_viewport_size({"width": w, "height": h})
+            page.wait_for_timeout(200)
+            page.evaluate("document.querySelectorAll('main').forEach((m) => (m.scrollTop = 0))")
+            found = page.evaluate(LAYOUT, must)
+            snap(page, f"tamanho-{screen}-{w}x{h}")
+            bad += [f"{w}x{h} {b}" for b in found]
+        page.set_viewport_size({"width": 390, "height": 844})
+        check(not bad, "; ".join(bad))
+        return f"{len(SIZES)} tamanhos"
+
+    @step(part, "início: os passos e o exemplo aparecem sem rolar")
+    def _():
+        page.goto(BASE)
+        page.wait_for_selector("#btn-example")
+        return every_size("inicio", ["#btn-quick", "#btn-example"])
+
+    @step(part, "projeto: título e botão de gravar no lugar")
+    def _():
+        page.click("#btn-example")
+        page.wait_for_selector(".take-row", timeout=25000)
+        return every_size("projeto", ["main.project-main h1", "#btn-take"])
+
+    @step(part, "take: resultado e gráfico inteiros sem rolar")
+    def _():
+        page.locator(".take-row").last.click()
+        page.wait_for_selector("[data-testid=score]")
+        return every_size("take", ["[data-testid=score]", "main.take-main .pitch-chart", "#btn-play"])
+
+    @step(part, "afinador: a roda e a frase da nota sem rolar")
+    def _():
+        page.goto(BASE)
+        page.wait_for_selector("#btn-quick")
+        page.click("#btn-quick")
+        page.wait_for_selector("#quick[data-live=true]", timeout=20000)
+        return every_size("afinador", [".wheel", "#quick", "#btn-record"])
+
+    @step(part, "gravando: a roda, a frase e o Parar sem rolar")
+    def _():
+        page.click("#btn-record")
+        page.wait_for_selector("#btn-record.stop")
+        return every_size("gravando", [".wheel", "#quick", "#btn-record"])
+
+    browser.close()
+
+
 # ------------------------------------------------------------------ roda
 
-PARTS = {"afinador": part_tuner, "referencia": part_reference, "importar": part_import, "clareza": part_clarity}
+PARTS = {"afinador": part_tuner, "referencia": part_reference, "importar": part_import, "clareza": part_clarity, "guardar": part_storage, "tamanhos": part_sizes}
 chosen = [PARTS[n] for n in (sys.argv[2].split(",") if len(sys.argv) > 2 else PARTS)]
 
 server = subprocess.Popen(

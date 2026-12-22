@@ -197,6 +197,12 @@ class NativeStore implements Store {
 
 // ---------------------------------------------------------------- navegador
 
+/**
+ * O áudio vai em bytes, com o tipo ao lado: em sessão temporária o WebKit (Safari)
+ * recusa Blob no IndexedDB. Quem já usava o app ainda tem Blobs guardados.
+ */
+type StoredAudio = Blob | { data: ArrayBuffer; mime: string };
+
 class WebStore implements Store {
   private db: Promise<IDBDatabase> | null = null;
   private urls = new Map<string, string>();
@@ -227,7 +233,7 @@ class WebStore implements Store {
       const tx = db.transaction(stores, mode);
       const req = fn(tx);
       tx.oncomplete = () => resolve(req ? req.result : undefined);
-      tx.onerror = () => reject(tx.error);
+      tx.onerror = () => reject(tx.error ?? req?.error ?? new Error('o navegador não guardou'));
       tx.onabort = () => reject(tx.error ?? new Error('transação cancelada'));
     });
   }
@@ -255,18 +261,17 @@ class WebStore implements Store {
   }
 
   async addFile(rec: Recording, data: Uint8Array, track: PitchTrack): Promise<void> {
-    const blob = new Blob([data as BlobPart], { type: rec.mime || 'application/octet-stream' });
-    await this.put(rec, blob, track);
+    await this.put(rec, { data: data.slice().buffer, mime: rec.mime || 'application/octet-stream' }, track);
   }
 
   async add(rec: Recording, result: RecordingResult | null, track: PitchTrack): Promise<void> {
     if (!result?.blob) throw new Error('sem áudio');
-    await this.put(rec, result.blob, track);
+    await this.put(rec, { data: await result.blob.arrayBuffer(), mime: result.blob.type }, track);
   }
 
-  private async put(rec: Recording, blob: Blob, track: PitchTrack): Promise<void> {
+  private async put(rec: Recording, audio: StoredAudio, track: PitchTrack): Promise<void> {
     await this.tx(['recordings', 'audio', 'pitch'], 'readwrite', (tx) => {
-      tx.objectStore('audio').put(blob, rec.id);
+      tx.objectStore('audio').put(audio, rec.id);
       tx.objectStore('pitch').put(track, rec.id);
       tx.objectStore('recordings').put(rec);
     });
@@ -288,17 +293,15 @@ class WebStore implements Store {
   }
 
   async audioBlob(id: string): Promise<Blob> {
-    const blob = await this.tx<Blob>(['audio'], 'readonly', (tx) => tx.objectStore('audio').get(id));
-    if (!blob) throw new Error('missing');
-    return blob;
+    const audio = await this.tx<StoredAudio>(['audio'], 'readonly', (tx) => tx.objectStore('audio').get(id));
+    if (!audio) throw new Error('missing');
+    return audio instanceof Blob ? audio : new Blob([audio.data], { type: audio.mime });
   }
 
   async audioUrl(id: string): Promise<string> {
     const cached = this.urls.get(id);
     if (cached) return cached;
-    const blob = await this.tx<Blob>(['audio'], 'readonly', (tx) => tx.objectStore('audio').get(id));
-    if (!blob) throw new Error('missing');
-    const url = URL.createObjectURL(blob);
+    const url = URL.createObjectURL(await this.audioBlob(id));
     this.urls.set(id, url);
     return url;
   }
