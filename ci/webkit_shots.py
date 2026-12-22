@@ -39,12 +39,42 @@ def chrome(page) -> str:
     return page.evaluate("document.querySelector('meta[name=theme-color]').content")
 
 
+# Quando o exemplo não abre, diz qual peça do navegador falhou, em vez de só "tempo esgotado".
+PROBE = """async () => {
+  const out = { aviso: document.querySelector('.toast')?.textContent ?? null };
+  const wav = new Uint8Array(44 + 88200), v = new DataView(wav.buffer);
+  const s = (o, x) => [...x].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  s(0, 'RIFF'); v.setUint32(4, 36 + 88200, true); s(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true); v.setUint32(24, 44100, true); v.setUint32(28, 88200, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  s(36, 'data'); v.setUint32(40, 88200, true);
+  try { out.decodificar = (await new OfflineAudioContext(1, 1, 44100).decodeAudioData(wav.slice().buffer)).duration; } catch (e) { out.decodificar = String(e); }
+  for (const [nome, valor] of [['guardarBlob', new Blob([wav], { type: 'audio/wav' })], ['guardarBuffer', wav.buffer]]) {
+    out[nome] = await new Promise((ok) => {
+      const r = indexedDB.open('sonda-' + nome, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('x');
+      r.onerror = () => ok(String(r.error));
+      r.onsuccess = () => {
+        try {
+          const t = r.result.transaction('x', 'readwrite');
+          t.objectStore('x').put(valor, 1);
+          t.oncomplete = () => ok('ok');
+          t.onabort = t.onerror = () => ok(String(t.error));
+        } catch (e) { ok(String(e)); }
+      };
+    });
+  }
+  return JSON.stringify(out);
+}"""
+
+
 def shots(p, name: str, ctx_args: dict, scheme: str) -> None:
     browser = p.webkit.launch()
     ctx = browser.new_context(locale="pt-BR", color_scheme=scheme, **ctx_args)
     page = ctx.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(str(e)))
+    logs: list[str] = []
+    page.on("console", lambda m: logs.append(m.text[:300]))
     page.goto(BASE)
     page.wait_for_selector("#btn-quick")
     page.wait_for_timeout(600)
@@ -61,7 +91,13 @@ def shots(p, name: str, ctx_args: dict, scheme: str) -> None:
     after = chrome(page)
 
     page.click("#btn-example")
-    page.wait_for_selector(".take-row", timeout=20000)
+    try:
+        page.wait_for_selector(".take-row", timeout=20000)
+    except Exception:
+        page.screenshot(path=f"{OUT}/{name}-3-exemplo-falhou.png")
+        fails.append(f"{name}: o exemplo não abriu: {page.evaluate(PROBE)}; erros: {errors[:3]}; console: {logs[-5:]}")
+        browser.close()
+        return
     page.wait_for_timeout(600)
     page.screenshot(path=f"{OUT}/{name}-3-exemplo.png")
     page.locator(".take-row").last.click()
