@@ -1,8 +1,7 @@
 <script lang="ts">
-  /** Tela inicial: a biblioteca em linhas de terminal, projetos primeiro e gravações depois. */
-  import { app, loadLibrary, groupedRecordings, projectById, projectFromRecording, projectMatches, sortedRecordings, toast, totalSize } from '../lib/app.svelte';
+  /** Tela inicial: projetos e gravações em linhas de terminal; vazia, explica o app. */
+  import { app, loadLibrary, groupedRecordings, projectMatches, sortedRecordings, totalSize } from '../lib/app.svelte';
   import { t } from '../lib/i18n';
-  import { exportAudio } from '../lib/exportAudio';
   import { isNative } from '../lib/library';
   import { prefs, applyPrefs } from '../lib/tuner.svelte';
   import Icon from './Icon.svelte';
@@ -10,17 +9,12 @@
   import MiniPlayer from './MiniPlayer.svelte';
   import ProjectCard from './ProjectCard.svelte';
   import RecordingCard from './RecordingCard.svelte';
-  import Sheet from './Sheet.svelte';
+  import Welcome from './Welcome.svelte';
 
-  let {
-    onquick,
-    onrenameproject,
-    ondeleteproject,
-  }: { onquick: () => void; onrenameproject: (id: string) => void; ondeleteproject: (id: string) => void } = $props();
+  let { onquick, onexample, wide = false }: { onquick: () => void; onexample: () => void; wide?: boolean } = $props();
 
   let query = $state('');
-  let menu = $state<{ anchor: HTMLElement; items: MenuItem[]; label: string } | null>(null);
-  let profileOpen = $state(false);
+  let sortOpen = $state(false);
 
   const list = $derived(sortedRecordings(query));
   const groups = $derived(groupedRecordings(list));
@@ -30,6 +24,7 @@
     { newest: t('sortShortNewest'), oldest: t('sortShortOldest'), name: t('sortShortName'), longest: t('sortShortLongest') }[prefs.sort] ??
       t('sortShortNewest'),
   );
+  const blocked = $derived(!app.loaded || !!app.libraryError);
 
   function openRecording(id: string) {
     app.openId = id;
@@ -42,19 +37,7 @@
     app.screen = 'project';
   }
 
-  function projectMenu(id: string, anchor: HTMLElement) {
-    menu = {
-      anchor,
-      label: projectById(id)?.name ?? t('more'),
-      items: [
-        { label: t('renameProjectAction'), icon: 'pencil', onselect: () => onrenameproject(id) },
-        { label: t('changeReference'), icon: 'target', onselect: () => (app.referenceSheet = id) },
-        { label: t('deleteProject'), icon: 'trash', danger: true, onselect: () => ondeleteproject(id) },
-      ],
-    };
-  }
-
-  function sortMenu(anchor: HTMLElement) {
+  const sortItems = $derived.by((): MenuItem[] => {
     const opt = (label: string, v: typeof prefs.sort): MenuItem => ({
       label,
       checked: prefs.sort === v,
@@ -63,72 +46,27 @@
         void applyPrefs();
       },
     });
-    menu = {
-      anchor,
-      label: t('sortBy'),
-      items: [opt(t('sortNewest'), 'newest'), opt(t('sortOldest'), 'oldest'), opt(t('sortName'), 'name'), opt(t('sortLongest'), 'longest')],
-    };
-  }
+    return [opt(t('sortNewest'), 'newest'), opt(t('sortOldest'), 'oldest'), opt(t('sortName'), 'name'), opt(t('sortLongest'), 'longest')];
+  });
 
-  function cardMenu(id: string, anchor: HTMLElement) {
-    menu = {
-      anchor,
-      label: app.recordings.find((r) => r.id === id)?.title ?? t('more'),
-      items: [
-        { label: t('renameAction'), icon: 'pencil', onselect: () => (app.renaming = id) },
-        { label: t('exportAudio'), icon: 'file', onselect: async () => {
-          const rec = app.recordings.find((r) => r.id === id);
-          if (rec) await exportAudio(rec).catch((e) => toast(t('exportFailed', { msg: String(e) })));
-        } },
-        {
-          label: t('useAsReference'),
-          icon: 'target',
-          onselect: async () => {
-            const p = await projectFromRecording(id);
-            if (p) {
-              openProject(p.id);
-              toast(t('referenceSet'));
-            }
-          },
-        },
-        { label: t('delete'), icon: 'trash', danger: true, onselect: () => (app.deleting = id) },
-      ],
-    };
-  }
-
-  let sortBtn: HTMLButtonElement;
+  let sortBtn = $state<HTMLButtonElement>();
 </script>
+
+{#snippet newProject(hint: boolean)}
+  <article class="lrow ic" class:one={!hint}>
+    <span class="lead" aria-hidden="true"><Icon name="folderPlus" size={18} /></span>
+    <button id="btn-new-project" class="lrow-main new" disabled={blocked} onclick={() => (app.referenceSheet = 'new')}>
+      <span class="ln"><span class="k">{t('newProject')}</span></span>
+      {#if hint}<span class="meta"><span>{t('newProjectHint')}</span></span>{/if}
+    </button>
+  </article>
+{/snippet}
 
 <main class="scroll library">
   <header class="hd">
-    <div class="hd-row">
-      <h1 class="ttl">Sonata</h1>
-      <button class="ib" aria-label={t('profile')} onclick={() => (profileOpen = true)}><Icon name="device" size={22} /></button>
-    </div>
-    <p class="sub"><b>{t('library')}</b>{#if app.recordings.length || app.projects.length}<span>{app.recordings.length === 1 ? t('recordingsCountOne', { size: totalSize() }) : t('recordingsCount', { n: app.recordings.length, size: totalSize() })}</span>{/if}</p>
+    <h1 class="ttl">Sonata</h1>
+    <p class="sub">{t('about')}</p>
   </header>
-  <div class="srch">
-    <Icon name="search" size={18} />
-    <input
-      id="lib-q"
-      bind:value={query}
-      type="text"
-      inputmode="search"
-      enterkeyhint="search"
-      autocomplete="off"
-      aria-label={t('search')}
-      placeholder={t('searchPlaceholder')}
-      onkeydown={(e) => {
-        if (e.key === 'Escape') query = '';
-      }}
-    />
-    {#if query}<button class="ib sm" aria-label={t('close')} onclick={() => (query = '')}><Icon name="close" size={16} /></button>{/if}
-  </div>
-  <div class="tabs-row">
-<p class="cap">{t('tabRecordings')}</p>
-    <span class="grow"></span>
-    <button id="btn-sort" class="chip" bind:this={sortBtn} aria-haspopup="menu" aria-label={`${t('sortBy')}: ${sortLabel}`} onclick={() => sortMenu(sortBtn)}><Icon name="sort" size={15} /><span class="chip-v">{sortLabel}</span></button>
-  </div>
 
   {#if app.libraryError}
     <section class="empty" role="alert">
@@ -137,52 +75,67 @@
       <button class="pill" onclick={() => void loadLibrary()}>{t('retry')}</button>
     </section>
   {:else if app.loaded && empty}
-    <section class="empty">
-      <h2>{t('emptyTitle')}</h2>
-      <p>{t('emptyBody')}</p>
-    </section>
-  {:else if app.loaded && list.length === 0 && projects.length === 0}
-    <section class="empty"><p>{t('noResults', { q: query })}</p></section>
-  {:else}
-    {#if projects.length}
-      <p class="cap">{t('projectsSection')}<span class="cnt">{projects.length}</span></p>
-      <div class="list" data-testid="project-grid">
-        {#each projects as p (p.id)}
-          <ProjectCard project={p} current={app.screen === 'project' && app.projectId === p.id} onopen={() => openProject(p.id)} onmenu={(el) => projectMenu(p.id, el)} />
-        {/each}
-      </div>
-    {/if}
-    {#if list.length}<p class="cap">{t('tabRecordings')}<span class="cnt">{list.length}</span></p>{/if}
-    <div class="list" data-testid="library-grid">
-      {#each groups as g (g.label)}
-        {#if g.label}<p class="grp">{g.label}</p>{/if}
-        {#each g.items as rec (rec.id)}
-          <RecordingCard
-            {rec}
-            current={app.screen === 'recording' && app.openId === rec.id}
-            onopen={() => openRecording(rec.id)}
-            onmenu={(el) => cardMenu(rec.id, el)}
-          />
-        {/each}
-      {/each}
+    {#if !wide}<Welcome {onexample} />{/if}
+    {@render newProject(true)}
+  {:else if app.loaded}
+    <div class="srch">
+      <Icon name="search" size={18} />
+      <input
+        id="lib-q"
+        bind:value={query}
+        type="text"
+        inputmode="search"
+        enterkeyhint="search"
+        autocomplete="off"
+        aria-label={t('search')}
+        placeholder={t('search')}
+        onkeydown={(e) => {
+          if (e.key === 'Escape') query = '';
+        }}
+      />
+      {#if query}<button class="ib" aria-label={t('close')} onclick={() => (query = '')}><Icon name="close" size={16} /></button>{/if}
     </div>
+
+    {#if query && list.length === 0 && projects.length === 0}
+      <section class="empty"><p>{t('noResults', { q: query })}</p></section>
+    {:else}
+      {#if projects.length || !query}
+        <h2 class="cap">{t('projectsSection')}</h2>
+        <div class="list" data-testid="project-grid">
+          {#each projects as p (p.id)}
+            <ProjectCard project={p} current={app.projectId === p.id && app.screen !== 'library'} onopen={() => openProject(p.id)} />
+          {/each}
+          {#if !query}{@render newProject(projects.length === 0)}{/if}
+        </div>
+      {/if}
+      {#if list.length}
+        <div class="cap-row">
+          <h2 class="cap">{t('tabRecordings')}</h2>
+          <button id="btn-sort" class="br" bind:this={sortBtn} aria-haspopup="menu" aria-label={`${t('sortBy')}: ${sortLabel}`} onclick={() => (sortOpen = true)}><span class="t">{sortLabel}</span></button>
+        </div>
+        <div class="list" data-testid="library-grid">
+          {#each groups as g (g.label)}
+            {#if g.label}<p class="grp">{g.label}</p>{/if}
+            {#each g.items as rec (rec.id)}
+              <RecordingCard {rec} current={app.screen === 'recording' && app.openId === rec.id} onopen={() => openRecording(rec.id)} />
+            {/each}
+          {/each}
+        </div>
+      {/if}
+      {#if !query}<p class="foot">{t(isNative ? 'storageApp' : 'storageWeb', { size: totalSize() })}</p>{/if}
+    {/if}
   {/if}
 </main>
 
 <MiniPlayer onopen={openRecording} />
 
-<footer class="dock">
-  <button id="btn-quick" class="cta" disabled={!app.loaded || !!app.libraryError} onclick={onquick}><span class="dot" aria-hidden="true"></span>{t('quickRecord')}</button>
-  <button id="btn-new-project" class="sq" disabled={!app.loaded || !!app.libraryError} aria-label={t('newProject')} title={t('newProject')} onclick={() => (app.referenceSheet = 'new')}><Icon name="folderPlus" size={22} /></button>
-</footer>
-
-{#if menu}
-  <Menu anchor={menu.anchor} items={menu.items} label={menu.label} onclose={() => (menu = null)} />
+<!-- Na tela larga, com outra tela aberta ao lado, a ação principal é a dela: esta fica discreta. -->
+{#if app.screen !== 'recorder'}
+  <footer class="dock">
+    <button id="btn-quick" class="cta" class:quiet={app.screen !== 'library'} disabled={blocked} onclick={onquick}><span class="dot" aria-hidden="true"></span>{t('quickRecord')}</button>
+  </footer>
 {/if}
 
-<Sheet open={profileOpen} label={t('profile')} onclose={() => (profileOpen = false)}>
-  <h2>{t('profile')}</h2>
-  <p class="hint">{t('storageLine', { n: app.recordings.length, size: totalSize() })}</p>
-  {#if !isNative}<p class="hint">{t('webStorage')}</p>{/if}
-  <button class="pill" onclick={() => (profileOpen = false)}>{t('close')}</button>
-</Sheet>
+{#if sortOpen}
+  <Menu anchor={sortBtn ?? null} items={sortItems} label={t('sortBy')} onclose={() => (sortOpen = false)} />
+{/if}

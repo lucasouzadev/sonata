@@ -1,9 +1,9 @@
 <script lang="ts">
   /**
-   * Pílula de escolha (tom, escala, instrumento). Abre o menu do Sonata, não o seletor
-   * do sistema: sheet no celular, popover no desktop.
+   * Célula de escolha do painel do afinador (tom, escala, instrumento): o nome em cima, o
+   * valor embaixo. Abre a lista do Sonata, nunca o seletor do sistema.
    */
-  import Icon, { type IconName } from './Icon.svelte';
+  import Icon from './Icon.svelte';
   import Menu from './Menu.svelte';
 
   let {
@@ -11,18 +11,8 @@
     value,
     options,
     onchange,
-    disabled = false,
-    icon,
     grid = 0,
-  }: {
-    label: string;
-    value: string;
-    options: { value: string; label: string }[];
-    onchange: (v: string) => void;
-    disabled?: boolean;
-    icon?: IconName;
-    grid?: number;
-  } = $props();
+  }: { label: string; value: string; options: { value: string; label: string }[]; onchange: (v: string) => void; grid?: number } = $props();
 
   const current = $derived(options.find((o) => o.value === value)?.label ?? value);
   let open = $state(false);
@@ -31,17 +21,15 @@
 
 <button
   bind:this={btn}
-  class="chip pill-select"
-  {disabled}
+  class="cell pill-select"
   aria-haspopup="menu"
   aria-expanded={open}
   aria-label={`${label}: ${current}`}
   data-value={value}
   onclick={() => (open = true)}
 >
-  {#if icon}<Icon name={icon} size={16} />{/if}
-  <span class="chip-v">{current}</span>
-  <Icon name="down" size={14} />
+  <span class="cell-l">{label}</span>
+  <span class="cell-v">{current}<Icon name="down" size={14} /></span>
 </button>
 
 {#if open}

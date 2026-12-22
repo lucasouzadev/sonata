@@ -14,7 +14,7 @@
 
 | Afinador | Projeto com progresso | Desktop |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/afinador.png" width="240" alt="Tela do afinador com a roda cromática e a nota Lá, 5 cents acima"> | <img src="docs/screenshots/projeto-progresso.png" width="240" alt="Projeto com referência, linha de progresso e lista de takes"> | <img src="docs/screenshots/desktop.png" width="420" alt="Layout de desktop com biblioteca ao lado do afinador"> |
+| <img src="docs/screenshots/afinador.png" width="240" alt="Tela do afinador com a roda cromática e a nota Lá, no tom"> | <img src="docs/screenshots/projeto-progresso.png" width="240" alt="Projeto com referência, linha de progresso e lista de takes"> | <img src="docs/screenshots/desktop.png" width="420" alt="Take aberto no computador: resultado, notas no gráfico e o que corrigir, com a biblioteca ao lado"> |
 
 ## Experimente e explore
 
@@ -38,10 +38,11 @@ Projeto pessoal de **Lucas Souza**, desenvolvido com apoio de IA. O MVP está em
 ## O que dá para fazer
 
 - **Afinar:** a roda cromática com as 12 notas acende a nota tocada em amarelo quando está afinada (até 15 cents) e em coral quando está fora. Escolha tom, escala, instrumento e o Lá de referência.
-- **Gravar:** um toque grava; a gravação abre com as notas no tempo, coloridas pela afinação, e os trechos fora do tom listados para pular até eles.
+- **Gravar:** um toque grava; a gravação abre com um resultado só (quanto ficou no tom), as notas no tempo e a lista do que saiu do tom, em palavras, para pular até cada trecho.
 - **Guardar:** biblioteca com busca, ordem e projetos, com as gravações separadas por data (hoje, ontem, esta semana…). Tudo fica no aparelho; nenhuma gravação vai para servidor.
 - **Ouvir:** a gravação continua tocando ao voltar para a biblioteca, num mini player acima do botão de gravar.
-- **Estudar uma melodia (opcional):** um projeto tem uma referência (gravada na hora, uma gravação da biblioteca, um arquivo de áudio ou um link direto para um arquivo). Cada take ganha nota de 0 a 100%, a lista de erros (nota errada, faltou, fora do tom, fora do tempo) e entra na linha de progresso.
+- **Estudar uma melodia (opcional):** um projeto tem uma referência (gravada na hora, uma gravação da biblioteca, um arquivo de áudio ou um link direto para um arquivo). Cada take ganha nota de 0 a 100%, a lista do que corrigir (nota errada, faltou, fora do tom, fora do tempo) e entra na linha de progresso.
+- **Entender sem tocar nada:** "ver um exemplo", na primeira visita, monta um projeto pronto com dois takes, sem pedir o microfone.
 - Português e inglês, conforme o idioma do sistema. Tema claro e escuro.
 
 Em breve: efeitos na faixa (FX), pastas e mais. MIDI e acordes ficam para a v2.
@@ -50,8 +51,9 @@ Em breve: efeitos na faixa (FX), pastas e mais. MIDI e acordes ficam para a v2.
 
 Visual de terminal retrô: tela de CRT, tipografia mono (IBM Plex Mono) com títulos em serifada (Newsreader) e ícones de traço fino ([Lucide](https://lucide.dev), traço 1,5). Amarelo marca ação e nota afinada; coral marca erro.
 
-- **Celular:** menus e opções sobem em sheets do rodapé. As barras do sistema acompanham a cor da tela e escurecem junto quando uma sheet abre.
-- **Desktop e tablet:** menus em popover ancorado no botão, painéis lado a lado e modais.
+- **Uma ação principal por tela**, em amarelo. O resto fica escrito na própria tela, sem menu escondido.
+- **Celular:** as escolhas (tom, escala, instrumento) sobem em sheets do rodapé. As barras do sistema acompanham a cor da tela e escurecem junto quando uma sheet abre.
+- **Desktop e tablet:** escolhas em popover ancorado no botão, painéis lado a lado e modais.
 - Nenhum seletor nativo do sistema: tom, escala, instrumento e ordem abrem menus do próprio Sonata.
 - Rolagem sem barra visível. Teclado: Espaço grava e para, Esc volta, setas andam nos menus.
 

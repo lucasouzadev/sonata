@@ -13,7 +13,11 @@ Cada parte abre o Chrome com um som diferente no "microfone":
 Cada passo vira uma linha do resumo (✅/❌) e o teste continua depois de uma
 falha. Capturas e o resumo ficam na pasta de saída.
 
-Uso: python3 ci/e2e.py <pasta de saída>
+  4. clareza: primeira visita, exemplo sem microfone, microfone negado, voltar do
+     navegador, tela estreita e computador, sem ação escondida nem dado técnico.
+
+Uso: python3 ci/e2e.py <pasta de saída> [partes]
+Partes: afinador, referencia, importar, clareza (separadas por vírgula; padrão: todas).
 Variáveis: CHROME_PATH (padrão /usr/bin/google-chrome), PORT (padrão 4174).
 """
 
@@ -78,6 +82,8 @@ A3_WAV = os.path.join(OUT, "mic-a3.wav")
 REF_WAV = os.path.join(OUT, "escala.wav")
 WRONG_WAV = os.path.join(OUT, "escala-fa-sustenido.wav")
 write_wav(A3_WAV, tone(220.0 * 2 ** (8 / 1200), 10.0, 48000), 48000)
+SILENCE_WAV = os.path.join(OUT, "silencio.wav")
+write_wav(SILENCE_WAV, [0.0] * 48000, 48000)
 write_wav(REF_WAV, melody(SCALE), 44100)
 write_wav(WRONG_WAV, melody(WRONG), 44100)
 
@@ -135,6 +141,12 @@ def back(page: Page) -> None:
     page.wait_for_timeout(400)
 
 
+def act(page: Page, label: str) -> None:
+    """Toca numa ação escrita no fim da tela (renomear, exportar, apagar…)."""
+    page.locator("[data-testid=actions] button", has_text=label).click()
+    page.wait_for_timeout(400)
+
+
 def menu_pick(page: Page, label_part: str) -> None:
     page.locator("[role^=menuitem]", has_text=label_part).first.click()
     page.wait_for_timeout(400)
@@ -150,8 +162,7 @@ def record(page: Page, seconds: float) -> None:
     page.wait_for_selector("#btn-record:not([disabled])", timeout=20000)
     deadline = time.time() + 20
     while time.time() < deadline:
-        q = page.inner_text("#quick")
-        if "ev/s" in q and not q.split("·")[-1].strip().startswith("0 "):
+        if page.locator("#quick[data-live=true]").count():
             break
         page.wait_for_timeout(400)
     page.wait_for_timeout(600)
@@ -174,15 +185,12 @@ def wait_port(port: int, timeout: float = 30.0) -> None:
 current_page: Page | None = None
 
 
-def open_browser(p, mic: str, locale: str = "pt-BR", viewport=(390, 844)):
+def open_browser(p, mic: str | None, locale: str = "pt-BR", viewport=(390, 844)):
+    """`mic=None` abre o Chrome com o microfone negado."""
     browser = p.chromium.launch(
         executable_path=CHROME,
-        args=[
-            "--use-fake-ui-for-media-stream",
-            "--use-fake-device-for-media-stream",
-            f"--use-file-for-fake-audio-capture={mic}",
-            "--autoplay-policy=no-user-gesture-required",
-        ],
+        args=["--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"]
+        + (["--use-fake-ui-for-media-stream", f"--use-file-for-fake-audio-capture={mic}"] if mic else []),
     )
     ctx = browser.new_context(locale=locale, viewport={"width": viewport[0], "height": viewport[1]}, device_scale_factor=2)
     page = ctx.new_page()
@@ -204,9 +212,9 @@ def part_tuner(p) -> None:
 
     @step(P, "Biblioteca vazia mostra o convite para gravar")
     def _():
-        check(page.locator(".empty h2").count() == 1, "sem estado vazio")
+        check(page.locator("[data-testid=welcome] h2").count() == 1, "sem estado vazio")
         snap(page, "01-biblioteca-vazia")
-        return text(page, ".empty h2")
+        return text(page, "[data-testid=welcome] h2")
 
     @step(P, "Gravação rápida liga o afinador e acha o Lá 3 +8 cents")
     def _():
@@ -223,12 +231,24 @@ def part_tuner(p) -> None:
         check("A3" in readout, f"leitura: {readout!r}")
         return readout
 
-    @step(P, "Ajustes abrem com o painel de latência")
+    @step(P, "Painel de latência só aparece com ?diagnostico")
     def _():
-        page.click("#btn-settings")
-        page.wait_for_selector("#sheet-settings[open] #lat-table")
-        page.click("#sheet-settings [data-close]")
-        page.wait_for_timeout(400)
+        check(page.locator("#btn-settings").count() == 0, "painel técnico à vista")
+        d = page.context.new_page()
+        d.goto(BASE + "?diagnostico")
+        d.click("#btn-quick")
+        d.click("#btn-settings")
+        d.wait_for_selector("#sheet-settings[open] #lat-table")
+        d.close()
+
+    @step(P, "A linha embaixo da roda diz o que fazer; afinação muda no painel")
+    def _():
+        check(text(page, "#quick") == "No tom", text(page, "#quick"))
+        page.click(".cell.pill-select ~ .cell [aria-label=Aumentar]")
+        page.wait_for_timeout(300)
+        hz = text(page, ".cell output")
+        page.click(".cell.pill-select ~ .cell [aria-label=Diminuir]")
+        check(hz == "441 Hz" and text(page, ".cell output") == "440 Hz", hz)
 
     @step(P, "Pílula de tom muda o tom (Sol)")
     def _():
@@ -260,19 +280,16 @@ def part_tuner(p) -> None:
         page.click("#btn-play")
         check(playing, "não começou a tocar")
 
-    @step(P, "Erros na própria tela e detalhes pelo menu")
+    @step(P, "Resultado, notas fora do tom e ações na própria tela")
     def _():
-        check(page.locator("[data-testid=take] .cap").count() >= 1, "sem a lista de erros")
-        page.click("#btn-more")
-        menu_pick(page, "Detalhes")
-        page.wait_for_selector("dialog[open] .info-list")
-        sheet_close(page)
+        check(page.locator("[data-testid=take] .cap").count() == 1, "sem a lista do que saiu do tom")
+        check(text(page, "[data-testid=score]") == "100%", text(page, "[data-testid=score]"))
+        check(page.locator("[data-testid=actions] button").count() == 4, "ações")
 
     @step(P, "Exportar preserva o WAV original fora da biblioteca")
     def _():
-        page.click("#btn-more")
         with page.expect_download() as downloaded:
-            menu_pick(page, "Exportar áudio")
+            act(page, "exportar")
         download = downloaded.value
         check(download.suggested_filename.endswith(".wav"), "não exportou WAV")
         path = download.path()
@@ -294,16 +311,17 @@ def part_tuner(p) -> None:
         check("curta" in msg, f"aviso: {msg}")
         return msg
 
-    @step(P, "Biblioteca mostra a gravação; renomear pelo menu do card")
+    @step(P, "Biblioteca mostra a gravação; renomear na tela dela")
     def _():
-        if page.locator("#btn-quick").count() == 0:
+        while page.locator("#btn-quick").count() == 0:
             back(page)
         page.wait_for_selector("[data-testid=library-grid] .card")
-        page.locator(".card .lrow-more").first.click()
-        menu_pick(page, "Renomear")
+        page.locator(".card .lrow-main").first.click()
+        act(page, "renomear")
         page.fill("dialog[open] input.field", "Lá de teste")
         page.locator("dialog[open] button[type=submit]").click()
         page.wait_for_timeout(500)
+        back(page)
         name = text(page, ".card .lrow-main .k")
         check(name == "Lá de teste", f"título: {name}")
 
@@ -363,10 +381,10 @@ def part_tuner(p) -> None:
         page.keyboard.press("Escape")
         page.wait_for_selector("#btn-quick", timeout=5000)
 
-    @step(P, "Apagar a gravação pelo menu do card")
+    @step(P, "Apagar a gravação na tela dela")
     def _():
-        page.locator(".card .lrow-more").first.click()
-        menu_pick(page, "Apagar")
+        page.locator(".card .lrow-main").first.click()
+        act(page, "apagar")
         page.locator("dialog[open] .pill.danger").click()
         page.wait_for_timeout(600)
         check(page.locator(".card").count() == 0, "card ainda lá")
@@ -379,7 +397,7 @@ def part_tuner(p) -> None:
         b2, pg = open_browser(p, A3_WAV, locale="en-US")
         label = raw(pg, "#btn-quick")
         b2.close()
-        check(label == "Quick Record", f"botão: {label}")
+        check(label == "Tune and record", f"botão: {label}")
         return label
 
 
@@ -389,13 +407,14 @@ def part_reference(p) -> None:
     browser, page = open_browser(p, REF_WAV)
     current_page = page
 
-    @step(P, "+ abre o novo projeto com os quatro caminhos")
+    @step(P, "Novo projeto mostra os caminhos numa folha só")
     def _():
         page.click("#btn-new-project")
         page.wait_for_selector("dialog[open] .ref-row")
         rows = page.locator("dialog[open] .ref-row strong").all_inner_texts()
         snap(page, "10-novo-projeto")
-        check(rows == ["Gravar agora", "Uma gravação sua", "Arquivo de áudio", "Link direto"], f"opções: {rows}")
+        check(rows == ["Gravar agora", "Arquivo de áudio"], f"opções: {rows}")
+        check(page.locator("dialog[open] input[type=url]").is_visible(), "o link não está na mesma folha")
 
     @step(P, "Gravar agora grava a referência e volta para o projeto")
     def _():
@@ -403,13 +422,13 @@ def part_reference(p) -> None:
         page.locator("dialog[open] .ref-row").nth(0).click()
         page.wait_for_selector("#btn-record")
         heading = title(page)
-        check("Gravando a referência" in heading, f"título do gravador: {heading}")
+        check("Gravar a referência" in heading, f"título do gravador: {heading}")
         record(page, 7)
         page.wait_for_selector("[data-testid=reference]", timeout=15000)
         page.wait_for_timeout(800)
-        info = text(page, "[data-testid=reference] .meta")
+        info = text(page, "[data-testid=reference] .ln .v")
         snap(page, "11-projeto-referencia-gravada")
-        check("gravada no app" in info.lower() and "notas" in info, f"referência: {info}")
+        check("notas" in info, f"referência: {info}")
         return info
 
     @step(P, "Take igual à referência acerta a maioria das notas")
@@ -459,7 +478,7 @@ def part_reference(p) -> None:
         back(page)
         page.wait_for_selector("[data-testid=project-grid] .card")
         sub = text(page, ".project-card .meta")
-        best = text(page, ".project-card .ln .v")
+        best = text(page, ".project-card .ln .v").replace("melhor ", "")
         snap(page, "14-biblioteca-com-projeto")
         check("2 takes" in sub and best.endswith("%"), f"card: {sub} | {best}")
         return f"{sub} | melhor {best}"
@@ -488,20 +507,20 @@ def part_import(p) -> None:
         page.wait_for_selector("dialog[open] .ref-row")
         page.fill("dialog[open] input.field", "Escala por arquivo")
         with page.expect_file_chooser() as fc:
-            page.locator("dialog[open] .ref-row").nth(2).click()
+            page.locator("dialog[open] .ref-row").nth(1).click()
         fc.value.set_files(REF_WAV)
         page.wait_for_selector("[data-testid=reference]", timeout=30000)
         page.wait_for_timeout(600)
-        info = text(page, "[data-testid=reference] .meta")
+        info = text(page, "[data-testid=reference] .ln .v")
         name = title(page)
         snap(page, "20-projeto-arquivo")
-        check(name == "Escala por arquivo" and "arquivo" in info.lower() and "8 notas" in info, f"{name} | {info}")
+        check(name == "Escala por arquivo" and "8 notas" in info, f"{name} | {info}")
         return info
 
-    @step(P, "Sem takes, o projeto explica a linha de progresso")
+    @step(P, "Sem takes, o projeto diz o próximo passo")
     def _():
-        hint = text(page, "[data-testid=progress] .sum")
-        check("Grave um take" in hint, hint)
+        hint = text(page, "[data-testid=progress] .next")
+        check("grave um take" in hint, hint)
 
     @step(P, "Take com Fá# no lugar de Fá: nota menor e o erro listado")
     def _():
@@ -517,6 +536,9 @@ def part_import(p) -> None:
         n = int(heading.split("%")[0])
         joined = " | ".join(e.replace("\n", " ") for e in errs)
         check(n < 100 and any("F#4 no lugar de F4" in e for e in errs), f"{heading}; erros: {joined}")
+        late = sum("atrasada" in e or "adiantada" in e for e in errs)
+        hits = raw(page, "[data-testid=hits]")
+        check(late == 0 or f"{late} fora do tempo" in hits, f"{late} erros de tempo sem explicação: {hits}")
         return f"{heading}; erros: {joined}"
 
     @step(P, "Tocar o take e tocar no gráfico muda a posição")
@@ -533,7 +555,6 @@ def part_import(p) -> None:
         back(page)
         page.click("#btn-new-project")
         page.wait_for_selector("dialog[open] .ref-row")
-        page.locator("dialog[open] .ref-row").nth(3).click()
         page.fill("dialog[open] input[type=url]", "https://www.youtube.com/watch?v=abc")
         page.locator("dialog[open] button[type=submit]").click()
         page.wait_for_selector("dialog[open] .error-text")
@@ -554,35 +575,33 @@ def part_import(p) -> None:
         page.locator("dialog[open] button[type=submit]").click()
         page.wait_for_selector("[data-testid=reference]", timeout=30000)
         page.wait_for_timeout(500)
-        info = text(page, "[data-testid=reference] .meta")
-        check("link" in info.lower() and "8 notas" in info, info)
+        info = text(page, "[data-testid=reference] .ln .v")
+        check("8 notas" in info, info)
         return f"{title(page)} | {info}"
 
     @step(P, "Ouvir a referência no projeto")
     def _():
-        page.locator("[data-testid=reference] .br").click()
+        page.click("#btn-listen")
         page.wait_for_timeout(800)
-        label = raw(page, "[data-testid=reference] .br")
-        page.locator("[data-testid=reference] .br").click()
+        label = raw(page, "#btn-listen")
+        page.click("#btn-listen")
         check("parar" in label.lower(), f"botão: {label}")
 
-    @step(P, "Gravação solta vira projeto com Usar como referência")
+    @step(P, "Gravação solta vira referência de um projeto novo")
     def _():
         back(page)
         page.click("#btn-quick")
         record(page, 4)
         page.wait_for_selector("[data-testid=take]", timeout=15000)
-        page.click("#btn-more")
-        menu_pick(page, "Usar como referência")
+        recorded = title(page)
+        act(page, "comparar takes com esta")
         page.wait_for_selector("[data-testid=reference]", timeout=10000)
-        info = text(page, "[data-testid=reference] .meta")
-        check("gravada no app" in info.lower(), info)
+        check(title(page) == recorded and text(page, "[data-testid=reference] .k") == recorded, title(page))
         return title(page)
 
-    @step(P, "Renomear projeto pelo menu")
+    @step(P, "Renomear projeto")
     def _():
-        page.click("#btn-more")
-        menu_pick(page, "Renomear projeto")
+        act(page, "renomear")
         page.fill("dialog[open] input.field", "Projeto renomeado")
         page.locator("dialog[open] button[type=submit]").click()
         page.wait_for_timeout(500)
@@ -599,11 +618,8 @@ def part_import(p) -> None:
         loose_before = page.locator("[data-testid=library-grid] .card").count()
         page.locator(".project-card", has_text="Projeto renomeado").locator(".lrow-main").click()
         page.wait_for_selector("[data-testid=reference]")
-        page.click("#btn-more")
-        menu_pick(page, "Trocar referência")
-        page.locator("dialog[open] .ref-row").nth(1).click()
-        page.wait_for_selector("dialog[open] .ref-row")
-        page.locator("dialog[open] .ref-row").first.click()
+        page.click("#btn-change-ref")
+        page.locator("dialog[open] .ref-pick").first.click()
         page.wait_for_selector("[data-testid=reference]", timeout=10000)
         page.wait_for_timeout(500)
         back(page)
@@ -631,8 +647,8 @@ def part_import(p) -> None:
     @step(P, "Apagar projeto apaga a referência e os takes")
     def _():
         before = page.locator(".project-card").count()
-        page.locator(".project-card", has_text="Escala por arquivo").locator(".lrow-more").click()
-        menu_pick(page, "Apagar projeto")
+        page.locator(".project-card", has_text="Escala por arquivo").locator(".lrow-main").click()
+        act(page, "apagar")
         page.locator("dialog[open] .pill.danger").click()
         page.wait_for_timeout(600)
         after = page.locator(".project-card").count()
@@ -642,7 +658,191 @@ def part_import(p) -> None:
     os.remove(os.path.join(DIST, "e2e-escala.wav"))
 
 
+def part_clarity(p) -> None:
+    global current_page
+    P = "Clareza da interface"
+
+    def inside(pg: Page, sel: str) -> bool:
+        """O elemento está inteiro dentro da janela, sem rolar (rolagem escondida não vale)."""
+        return pg.evaluate(
+            "s => { const r = document.querySelector(s)?.getBoundingClientRect(); return !!r && r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth }",
+            sel,
+        )
+
+    def primaries(pg: Page) -> int:
+        """Botões de ação principal (amarelo ou coral cheio) à vista."""
+        return pg.locator(".cta:not(.quiet):visible").count()
+
+    browser, page = open_browser(p, None)
+    current_page = page
+
+    @step(P, "Primeira visita explica o app em 3 passos, sem busca nem ordenação vazias")
+    def _():
+        snap(page, "30-primeira-visita")
+        check(page.locator("[data-testid=welcome] li").count() == 3, "sem os 3 passos")
+        check(page.locator("#lib-q, #btn-sort").count() == 0, "busca ou ordem sem nada para buscar")
+        check(raw(page, "#btn-quick") == "Afinar e gravar", raw(page, "#btn-quick"))
+
+    @step(P, "Microfone negado: a explicação fica na tela, com tentar de novo")
+    def _():
+        page.click("#btn-quick")
+        page.wait_for_selector("#btn-record:not([disabled])")
+        page.wait_for_timeout(4200)  # mais que a duração de um aviso passageiro
+        snap(page, "31-microfone-negado")
+        check(page.locator("[data-testid=mic-problem]").is_visible(), "a explicação sumiu")
+        check("bloqueou" in text(page, "[data-testid=mic-problem]"), text(page, "[data-testid=mic-problem]"))
+        check(page.locator("#btn-mic").is_visible(), "sem botão para tentar de novo")
+
+    @step(P, "Voltar do navegador volta uma tela, sem sair do app")
+    def _():
+        page.go_back()
+        page.wait_for_timeout(500)
+        check(page.url == BASE, f"saiu para {page.url}")
+        check(page.locator("#btn-quick").is_visible(), "não voltou para o início")
+
+    @step(P, "Exemplo abre sem microfone, com dois takes e progresso")
+    def _():
+        page.click("#btn-example")
+        page.wait_for_selector("[data-testid=progress] .progress-chart", timeout=20000)
+        scores = [int(x.strip("%")) for x in page.locator(".take-row .v").all_inner_texts()]
+        page.wait_for_timeout(4000)
+        snap(page, "32-exemplo")
+        check(len(scores) == 2 and scores[0] > scores[1] > 0, f"notas: {scores}")
+        return f"{scores[1]}% → {scores[0]}%"
+
+    @step(P, "Take: um resultado, erros em palavras, ações à vista e sem menu")
+    def _():
+        page.locator(".take-row").last.click()
+        page.wait_for_selector("[data-testid=hits]")
+        page.wait_for_timeout(500)
+        snap(page, "33-take")
+        body = page.locator(".take-main").inner_text()
+        check(page.locator("[data-testid=score]").count() == 1 and body.lower().count("acertos") == 0, "resultado repetido")
+        check(" ms" not in body and "¢" not in body, "medida técnica na tela")
+        check(page.locator("#btn-more").count() == 0, "ações escondidas em menu")
+        legend = page.locator(".legend li").all_inner_texts()
+        check(legend == ["referência", "certa", "errada", "faltou"], f"legenda com cor que não está no gráfico: {legend}")
+        check([a.strip().lower() for a in page.locator("[data-testid=actions] button").all_inner_texts()] == ["renomear", "exportar", "apagar"], "ações")
+
+    @step(P, "Voltar do navegador: take, projeto, início")
+    def _():
+        page.go_back()
+        page.wait_for_selector("[data-testid=progress]")
+        page.go_back()
+        page.wait_for_selector("#btn-quick")
+        check(page.url == BASE, page.url)
+
+    @step(P, "A biblioteca só conta o que mostra")
+    def _():
+        snap(page, "34-biblioteca")
+        body = page.locator("main.library").inner_text()
+        over = page.evaluate("[...document.querySelectorAll('.library .ln')].some(l => l.lastElementChild.getBoundingClientRect().right > l.getBoundingClientRect().right + 0.5)")
+        check(not over, "valor da linha vaza da coluna")
+        check("gravações" not in body.lower().split("tudo fica")[0], body)
+
+    for w, h in ((1440, 900), (1280, 600)):
+
+        @step(P, f"Computador {w}x{h}: take com erros mantém Tocar à vista")
+        def _():
+            page.set_viewport_size({"width": w, "height": h})
+            page.locator(".project-card .lrow-main").click()
+            page.wait_for_selector(".take-row")
+            page.locator(".take-row").last.click()
+            page.wait_for_selector("[data-testid=hits]")
+            page.wait_for_timeout(500)
+            snap(page, f"35-computador-{h}")
+            check(inside(page, "#btn-play"), "Tocar fora da janela")
+            check(primaries(page) == 1, f"{primaries(page)} ações principais")
+            over = page.evaluate("[...document.querySelectorAll('.library .ln')].some(l => l.lastElementChild.getBoundingClientRect().right > l.getBoundingClientRect().right + 0.5)")
+            check(not over, "valor da linha vaza da coluna")
+            page.locator(".screen .back").click()
+            page.wait_for_timeout(300)
+
+    browser.close()
+
+    browser, page = open_browser(p, A3_WAV, locale="en-US", viewport=(320, 568))
+    current_page = page
+
+    @step(P, "320 px em inglês: gravando, nada cortado e nenhum dado técnico")
+    def _():
+        check(page.evaluate("document.documentElement.lang") == "en", "idioma da página")
+        page.click("#btn-quick")
+        page.wait_for_selector("#btn-record:not([disabled])", timeout=20000)
+        page.wait_for_timeout(3000)
+        page.click("#btn-record")
+        page.wait_for_timeout(2500)
+        snap(page, "36-estreita-gravando")
+        fit = page.evaluate("[...document.querySelectorAll('.dock button')].every(b => b.scrollWidth <= b.clientWidth + 1 && b.getBoundingClientRect().right <= innerWidth)")
+        body = page.locator(".recorder").inner_text()
+        page.click("#btn-record")
+        check(fit, "botão cortado")
+        check(" dB" not in body and "ev/s" not in body, body)
+
+    browser.close()
+
+    browser, page = open_browser(p, SILENCE_WAV)
+    current_page = page
+
+    @step(P, "Gravar silêncio explica o que fazer, sem número nem elogio")
+    def _():
+        page.click("#btn-quick")
+        page.wait_for_selector("#btn-record:not([disabled])", timeout=20000)
+        page.wait_for_timeout(1500)
+        page.click("#btn-record")
+        page.wait_for_timeout(2000)
+        page.click("#btn-record")
+        page.wait_for_selector("[data-testid=take]")
+        page.wait_for_timeout(500)
+        snap(page, "37-silencio")
+        check("mais perto do microfone" in text(page, "[data-testid=no-result]"), "sem orientação")
+        body = page.locator(".take-main").inner_text()
+        labels = page.locator("[data-testid=actions] button").all_inner_texts()
+        check(not any("comparar" in a for a in labels), "oferece comparar com uma gravação sem notas")
+        check(page.locator(".pt").count() == 0, "contador solto sem gráfico")
+        check(page.locator("[data-testid=score]").count() == 0 and "—" not in body and "Nenhuma nota fora" not in body, body)
+
+    @step(P, "Aviso não segue para a tela seguinte nem cobre botão")
+    def _():
+        page.set_viewport_size({"width": 1440, "height": 900})
+        page.click("#btn-new-take")
+        page.wait_for_selector("#btn-record:not([disabled])", timeout=20000)
+        page.click("#btn-record")
+        page.wait_for_timeout(1500)
+        page.click("#btn-record")
+        page.wait_for_selector("[data-testid=take]")
+        page.wait_for_selector(".toast")
+        page.wait_for_timeout(400)
+        clear = page.evaluate("() => { const t = document.querySelector('.toast').getBoundingClientRect(); return [...document.querySelectorAll('.dock button')].every(b => { const r = b.getBoundingClientRect(); return r.top >= t.bottom || r.bottom <= t.top || r.left >= t.right || r.right <= t.left }) }")
+        snap(page, "38-aviso-computador")
+        check(clear, "o aviso cobre um botão")
+        page.wait_for_timeout(1000)
+        page.locator(".screen .back").click()
+        page.wait_for_timeout(300)
+        check(page.locator(".toast").count() == 0, "aviso da tela anterior continua")
+
+    @step(P, "Referência sem notas pede outra, em vez de mandar gravar take")
+    def _():
+        page.click("#btn-new-project")
+        page.locator("dialog[open] .ref-row").first.click()
+        page.wait_for_selector("#btn-record:not([disabled])", timeout=20000)
+        page.click("#btn-record")
+        page.wait_for_timeout(1500)
+        page.click("#btn-record")
+        page.wait_for_selector("[data-testid=progress] .next")
+        page.wait_for_timeout(600)
+        snap(page, "39-referencia-sem-notas")
+        body = page.locator(".screen").inner_text()
+        check(body.count("Nenhuma nota reconhecida") == 1 and "grave um take" not in body, body)
+        check(raw(page, "#btn-take") == "Trocar referência", raw(page, "#btn-take"))
+        check(page.locator(".toast", has_text="grave um take").count() == 0, "aviso contradiz a tela")
+
+    browser.close()
+
+
 # ------------------------------------------------------------------ roda
+
+PARTS = {"afinador": part_tuner, "referencia": part_reference, "importar": part_import, "clareza": part_clarity}
+chosen = [PARTS[n] for n in (sys.argv[2].split(",") if len(sys.argv) > 2 else PARTS)]
 
 server = subprocess.Popen(
     ["npx", "vite", "preview", "--port", str(PORT), "--strictPort", "--host", "127.0.0.1"],
@@ -653,7 +853,7 @@ server = subprocess.Popen(
 try:
     wait_port(PORT)
     with sync_playwright() as p:
-        for part in (part_tuner, part_reference, part_import):
+        for part in chosen:
             try:
                 part(p)
             except Exception as e:  # noqa: BLE001

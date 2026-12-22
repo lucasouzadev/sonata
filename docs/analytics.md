@@ -10,7 +10,7 @@ Nunca sai do aparelho: áudio, nome de take ou projeto, notas tocadas, link ou a
 | `$pageview` | troca de tela | `$current_url` / `$pathname` = `/library`, `/recorder`, `/recording` ou `/project` |
 | `tuner_started` | abre o afinador para gravar | `target`: `quick` \| `take` \| `reference` |
 | `take_recorded` | uma gravação foi guardada | `seconds` (inteiro, máx. 3600), `role`: `loose` \| `take` \| `reference` |
-| `project_created` | um projeto foi criado | `source`: `loose_recording` \| `reference_sheet` \| `record_now` |
+| `project_created` | um projeto foi criado | `source`: `loose_recording` \| `reference_sheet` \| `record_now` \| `example` |
 | `observability_test` | só fora de production, com `?obs-test=1` | — |
 
 Todo evento leva `app` (`sonata`), `app_env` (`production` \| `preview`) e `release` (`sonata-web@<versão>+<sha>`). O PostHog é um projeto único para os 5 apps (o plano permite 1 projeto): filtre sempre por `app`.

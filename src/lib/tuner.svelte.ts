@@ -29,8 +29,8 @@ export const tuner = $state({
   info: null as TunerInfo | null,
   audioState: '',
   audioDetail: '',
-  /** Quadros fora do tom (vermelho) desde que o microfone ligou: acende o alerta. */
-  offCount: 0,
+  /** Por que o microfone não ligou: fica na tela até dar certo, não some como um aviso. */
+  problem: '',
 });
 
 export interface Ended {
@@ -55,9 +55,6 @@ export const live = {
   wave: new Float32Array(48),
   waveAt: 0,
 };
-
-/** Erros por nota desde que o microfone ligou (alerta da tela de gravação). */
-export const sessionErrors = new Map<number, { off: number; near: number; sumAbs: number; n: number }>();
 
 // ---------------------------------------------------------------- medidas de latência
 
@@ -117,7 +114,7 @@ export function initTuner(): void {
     if (tuner.running) unlockWebAudio();
   });
   // Resumo de latência no console (Xcode / navegador) a cada 5 s. No Android o registro
-  // do Capacitor está desligado (capacitor.config.ts); lá a latência fica em Ajustes.
+  // do Capacitor está desligado (capacitor.config.ts); lá ela aparece com ?diagnostico (docs/latencia.md).
   setInterval(() => {
     if (tuner.running && S.total.count > 0) console.log('[sonata-latencia]', JSON.stringify(summary()));
   }, 5000);
@@ -137,26 +134,11 @@ function onPitch(ev: PitchEvent): void {
     live.recentMidi.push(ev.midi);
     if (live.recentMidi.length > 3) live.recentMidi.shift();
     live.silentSince = 0;
-    countError(ev.midi);
   } else if (!live.silentSince) {
     live.silentSince = recvPerf;
   }
   if (rec && ev.t >= rec.startT) pushFrame(rec.track, ev.t - rec.startT, ev.hz === null ? null : ev.midi, ev.rms);
   pendingDraw = { recvPerf, ev, bridgeMs };
-}
-
-function countError(midi: number): void {
-  const n = Math.round(midi);
-  const c = Math.abs(centsOff(midi));
-  const cls = tuneClass(c);
-  let e = sessionErrors.get(n);
-  if (!e) sessionErrors.set(n, (e = { off: 0, near: 0, sumAbs: 0, n: 0 }));
-  e.n++;
-  e.sumAbs += c;
-  if (cls === 'off') {
-    e.off++;
-    tuner.offCount++;
-  } else if (cls === 'near') e.near++;
 }
 
 function clearLive(): void {
@@ -174,6 +156,7 @@ export async function startTuner(): Promise<boolean> {
   tuner.starting = true;
   resetStats();
   tuner.audioDetail = '';
+  tuner.problem = '';
   try {
     const info = await SonataAudio.startTuner({
       a4Hz: prefs.a4Hz,
@@ -195,7 +178,7 @@ export async function startTuner(): Promise<boolean> {
     const unavailable = /NotFound|device not found|no.*microphone/i.test(msg);
     // Permission and missing microphone are the person's choice or hardware, not bugs.
     if (!denied && !unavailable) captureError('tuner_start_failed', e);
-    hooks.notify?.(denied ? t('noPermission') : unavailable ? t('micUnavailable') : t('cantStart', { msg }));
+    tuner.problem = denied ? t(Capacitor.isNativePlatform() ? 'noPermission' : 'noPermissionWeb') : unavailable ? t('micUnavailable') : t('cantStart', { msg });
     tuner.running = false;
     return false;
   } finally {
@@ -309,19 +292,27 @@ export function afterDraw(): void {
   pendingDraw = null;
 }
 
-/** Linha curta embaixo da roda: mostra se o microfone está chegando. */
+/** Os eventos de nota estão chegando do microfone. */
+export function hearing(): boolean {
+  return tuner.running && events.rate > 0;
+}
+
+/** Linha curta embaixo da roda: o que fazer agora, em palavras. */
 export function statusLine(now: number): string {
   if (!tuner.running) return tuner.starting ? t('startingMic') : t('micOff');
   const stale = !live.last || now - events.lastAt > 1500;
   if (stale) {
     if (now - tuner.startedAt < 1500) return t('startingMic');
     if (tuner.audioState && tuner.audioState !== 'running') return t('paused');
-    return t('noSound', { detail: tuner.audioDetail });
+    return t('noSound');
   }
-  const l = live.last;
-  if (l && l.hz === null) return t('playNote');
-  const db = l && l.rms > 0 ? Math.round(20 * Math.log10(l.rms)) : -99;
-  return `${t('micLine', { db: Math.max(-99, db) })} · ${events.rate} ev/s`;
+  const midi = shownMidi(now);
+  if (midi === null) return t('playNote');
+  const c = centsOff(midi);
+  const cls = tuneClass(Math.abs(c));
+  if (cls === 'good') return t('nowInTune');
+  if (cls === 'near') return c > 0 ? t('slightlyHigh') : t('slightlyLow');
+  return c > 0 ? t('tooHigh') : t('tooLow');
 }
 
 export function noteLabel(midi: number): string {

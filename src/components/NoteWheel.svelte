@@ -109,7 +109,7 @@
         let s = '';
         for (let k = 0; k < N; k++)
           s += k === ix ? `<b class="${cls === 'good' ? 'ok' : cls === 'off' ? 'bad' : ''}">#</b>` : k === 12 ? '|' : '·';
-        scaleEl.innerHTML = `−50 ${s} +50`;
+        scaleEl.innerHTML = `${t('low')} ${s} ${t('high')}`;
         lastIx = ix;
       }
       lastPc = pc;

@@ -86,7 +86,7 @@ adb shell am start -W -n "$APP/.MainActivity"
 sleep 15
 shot 1-biblioteca
 
-if tap "#btn-quick|Quick Record|Gravação rápida"; then sleep 8; fi
+if tap "#btn-quick|Tune and record|Afinar e gravar"; then sleep 8; fi
 shot 2-roda
 
 if tap "#btn-record|Record|Gravar"; then
@@ -94,7 +94,6 @@ if tap "#btn-record|Record|Gravar"; then
   tap "#btn-record|Stop|Parar" || true; sleep 4; shot 4-gravacao-aberta
   tap "Back|Voltar" || true; sleep 3; shot 5-biblioteca
 fi
-if tap "#btn-quick|Quick Record|Gravação rápida"; then sleep 4; tap "#btn-settings|Settings|Ajustes" && sleep 2 && shot 6-ajustes; fi
 
 adb logcat -d > "$OUT/logcat.txt" || true
 rm -f "$OUT/ui.xml"
