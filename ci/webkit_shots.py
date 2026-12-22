@@ -47,9 +47,10 @@ PROBE = """async () => {
   s(0, 'RIFF'); v.setUint32(4, 36 + 88200, true); s(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
   v.setUint16(22, 1, true); v.setUint32(24, 44100, true); v.setUint32(28, 88200, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
   s(36, 'data'); v.setUint32(40, 88200, true);
-  try { out.decodificar = (await new OfflineAudioContext(1, 1, 44100).decodeAudioData(wav.slice().buffer)).duration; } catch (e) { out.decodificar = String(e); }
+  const limite = (x) => Promise.race([x, new Promise((ok) => setTimeout(() => ok('sem resposta em 5 s'), 5000))]);
+  try { out.decodificar = await limite(new OfflineAudioContext(1, 1, 44100).decodeAudioData(wav.slice().buffer).then((b) => b.duration)); } catch (e) { out.decodificar = String(e); }
   for (const [nome, valor] of [['guardarBlob', new Blob([wav], { type: 'audio/wav' })], ['guardarBuffer', wav.buffer]]) {
-    out[nome] = await new Promise((ok) => {
+    out[nome] = await limite(new Promise((ok) => {
       const r = indexedDB.open('sonda-' + nome, 1);
       r.onupgradeneeded = () => r.result.createObjectStore('x');
       r.onerror = () => ok(String(r.error));
@@ -61,7 +62,7 @@ PROBE = """async () => {
           t.onabort = t.onerror = () => ok(String(t.error));
         } catch (e) { ok(String(e)); }
       };
-    });
+    }));
   }
   return JSON.stringify(out);
 }"""

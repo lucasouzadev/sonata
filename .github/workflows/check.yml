@@ -39,11 +39,12 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: web-smoke, path: "${{ runner.temp }}/web-smoke/", retention-days: 7, if-no-files-found: ignore }
 
-  # WebKit (o motor do Safari): o Playwright não tem WebKit para o Ubuntu 26.04 do
-  # ubuntu-latest, então este job fica no 24.04.
+  # WebKit (o motor do Safari): roda na imagem oficial do Playwright, que já traz o
+  # navegador e as bibliotecas. Instalar pelo apt a cada execução travava o job.
   webkit:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    container: mcr.microsoft.com/playwright/python:v1.55.0-noble@sha256:640d578aae63cfb632461d1b0aecb01414e4e020864ac3dd45a868dc0eff3078
+    timeout-minutes: 10
     defaults: { run: { shell: bash } }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -53,12 +54,11 @@ jobs:
       - run: npm run build
       - name: Telas no WebKit (iPhone e desktop), cor das barras e menus
         run: |
-          python3 -m pip install --quiet playwright==1.55.0
-          python3 -m playwright install --with-deps webkit
-          python3 ci/webkit_shots.py "$RUNNER_TEMP/webkit"
+          python3 -m pip install --quiet --break-system-packages playwright==1.55.0
+          python3 ci/webkit_shots.py webkit-shots
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with: { name: webkit, path: "${{ runner.temp }}/webkit/", retention-days: 7, if-no-files-found: ignore }
+        with: { name: webkit, path: webkit-shots/, retention-days: 7, if-no-files-found: ignore }
 
   # Publica as capturas no branch "telas" (sem histórico, só PNGs e o resumo).
   telas:
