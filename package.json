@@ -11,7 +11,7 @@
     "sync": "npm run build && cap sync",
     "ios": "npm run sync && cap open ios",
     "android": "npm run sync && cap open android",
-    "test": "node test/detector.test.ts && node test/analysis.test.ts && node test/native-index.test.ts",
+    "test": "node test/detector.test.ts && node test/analysis.test.ts && node test/native-index.test.ts && node test/observability.test.ts",
     "check": "npm run build:plugin && svelte-check --tsconfig ./tsconfig.json"
   },
   "dependencies": {
@@ -22,10 +22,13 @@
     "@fontsource/ibm-plex-mono": "5.3.0",
     "@fontsource/newsreader": "5.3.0",
     "@lucide/svelte": "1.74.0",
+    "@sentry/svelte": "11.28.0",
+    "posthog-js": "1.467.2",
     "sonata-audio": "file:./plugins/sonata-audio"
   },
   "devDependencies": {
     "@capacitor/cli": "8.3.7",
+    "@sentry/vite-plugin": "11.28.0",
     "@sveltejs/vite-plugin-svelte": "7.3.2",
     "svelte": "5.60.0",
     "svelte-check": "4.7.9",
