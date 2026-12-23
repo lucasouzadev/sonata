@@ -178,7 +178,8 @@ if not web or not titles:
     print(f"não achei (web={web} títulos={titles})"); sys.exit(1)
 top, bottom = min(titles, key=lambda b: b[3] - b[1])[1::2]
 print(f"topo do título={top} altura={bottom - top} topo da página={min(web)}")
-sys.exit(0 if top > min(web) + 20 else 1)
+# 100 px: folga do puxador; título encostado no topo da folha está atrás dele.
+sys.exit(0 if top > min(web) + 100 else 1)
 PY
   ); then ok "título da folha inteiro ($out)"; else bad "título da folha cortado no topo ($out)"; fi
 }

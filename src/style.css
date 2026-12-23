@@ -1256,7 +1256,7 @@ button:disabled {
   font: 15px/1.5 var(--mono);
 }
 
-/* Painel central das telas largas com mouse. */
+/* Janela central de tablet e telas grandes. */
 .sheet.modal {
   margin: auto;
   width: 100%;
@@ -1327,6 +1327,7 @@ button:disabled {
 }
 
 .modal .sheet-body {
+  padding-top: 24px; /* sem puxador, o título precisa de folga própria */
   max-height: inherit;
   overflow-y: auto;
   scrollbar-width: none;

@@ -1205,6 +1205,53 @@ def part_sheets(p) -> None:
                 home()
         check(not bad, "; ".join(bad))
 
+    @step(P, "Renomear já abre com o campo em foco (é o que chama o teclado)")
+    def _():
+        open_rename()
+        page.wait_for_timeout(700)
+        tag = page.evaluate("document.activeElement.tagName + ' ' + (document.activeElement.getAttribute('aria-label') || '')")
+        check(tag.startswith("INPUT"), f"foco em: {tag}")
+
+    @step(P, "Janela encolhida pelo teclado: o título de Novo projeto continua inteiro")
+    def _():
+        home()
+        page.set_viewport_size({"width": 393, "height": 800})
+        page.click("#btn-new-project")
+        page.wait_for_timeout(700)
+        page.focus("dialog[open] input[aria-label='Nome do projeto']")
+        page.set_viewport_size({"width": 393, "height": 505})
+        page.wait_for_timeout(700)
+        cut = page.evaluate("""() => {
+          const d = document.querySelector('dialog[open]');
+          const h = d.querySelector('h2').getBoundingClientRect();
+          const sheet = d.querySelector('bottom-sheet');
+          const top = sheet ? sheet.shadowRoot.querySelector('.handle').getBoundingClientRect().bottom : 0;
+          return Math.round(top - h.top);
+        }""")
+        page.set_viewport_size({"width": 360, "height": 640})
+        check(cut <= 0, f"o puxador cobre {cut} px do título")
+
+    @step(P, "Tablet e telas grandes abrem janela central, sem folha; celular abre folha")
+    def _():
+        bad = []
+        sizes = [(768, 1024, False), (820, 1180, False), (1180, 820, False), (390, 844, True), (844, 390, True)]
+        for w, h, sheet in sizes:
+            page.set_viewport_size({"width": w, "height": h})
+            for label, opener in [("novo", "#btn-new-project"), ("ordenar", "#btn-sort")]:
+                home()
+                page.click(opener)
+                page.wait_for_timeout(700)
+                is_sheet = page.locator("dialog[open] bottom-sheet").count() == 1
+                if is_sheet != sheet:
+                    bad.append(f"{w}x{h} {label}: {'folha' if is_sheet else 'janela'}")
+                elif not sheet and label == "novo":
+                    top = page.evaluate("(() => { const d = document.querySelector('dialog[open]'); return d.querySelector('h2').getBoundingClientRect().top - d.getBoundingClientRect().top })()")
+                    if top < 18:
+                        bad.append(f"{w}x{h}: título a {top:.0f} px do topo da janela")
+                    snap(page, f"53-janela-{w}x{h}")
+        page.set_viewport_size({"width": 360, "height": 640})
+        check(not bad, "; ".join(bad))
+
     @step(P, "Espaço e letras digitados numa folha não disparam gravação")
     def _():
         home()

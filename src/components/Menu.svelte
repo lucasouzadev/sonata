@@ -4,6 +4,7 @@
    * telas largas com mouse, sheet que sobe do rodapé no celular. Cada item pode ter
    * ícone e marca de escolhido; `grid` mostra as opções em colunas (as 12 notas).
    */
+  import { isWide } from '../lib/layout';
   import { sheetOpened } from '../lib/theme.svelte';
   import BottomDrawer from './BottomDrawer.svelte';
   import Icon, { type IconName } from './Icon.svelte';
@@ -27,7 +28,7 @@
   let dlg = $state<HTMLDialogElement>();
   let list = $state<HTMLUListElement>();
   let style = $state('');
-  const wide = typeof matchMedia !== 'undefined' && matchMedia('(min-width: 1024px) and (hover: hover)').matches;
+  const wide = isWide();
 
   $effect(() => {
     if (wide && anchor) {

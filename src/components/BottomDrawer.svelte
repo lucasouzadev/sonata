@@ -28,6 +28,9 @@
     children: Snippet;
   } = $props();
 
+  /** Altura do puxador da biblioteca (margem + barra, ver style.css). */
+  const HANDLE = 16;
+
   let dlg: HTMLDialogElement;
   // O conteúdo fica até a folha terminar de descer.
   let filled = $state(false);
@@ -42,8 +45,36 @@
   });
 
   $effect(() => {
-    if (open && filled && !dlg.open) dlg.showModal();
-    else if (!open && dlg.open) dlg.close();
+    if (open && !dlg.open) {
+      dlg.showModal();
+      // O showModal dá o foco à folha; o campo marcado precisa dele para o teclado abrir.
+      dlg.querySelector<HTMLElement>('[autofocus]')?.focus({ preventScroll: true });
+    } else if (!open && dlg.open) dlg.close();
+  });
+
+  // Teclado abre e o conteúdo não cabe: a folha ficaria rolada até o fim, com o título
+  // atrás do puxador. Volta ao começo e só então mostra o campo em foco.
+  $effect(() => {
+    const vv = window.visualViewport;
+    if (!open || !vv) return;
+    let later: ReturnType<typeof setTimeout>;
+    const reveal = () => {
+      clearTimeout(later);
+      later = setTimeout(() => {
+        const field = document.activeElement;
+        const host = dlg.querySelector('bottom-sheet');
+        const body = dlg.querySelector('.sheet-body');
+        if (!(field instanceof HTMLInputElement) || !host || !body || !dlg.contains(field)) return;
+        const hidden = host.getBoundingClientRect().top + HANDLE - body.getBoundingClientRect().top;
+        if (hidden > 0) host.scrollTop -= hidden;
+        field.scrollIntoView({ block: 'nearest' });
+      }, 150);
+    };
+    vv.addEventListener('resize', reveal);
+    return () => {
+      clearTimeout(later);
+      vv.removeEventListener('resize', reveal);
+    };
   });
 </script>
 
@@ -64,7 +95,7 @@
     }}
   >
     <bottom-sheet swipe-to-dismiss content-height>
-      {#if filled}
+      {#if open || filled}
         <div class="sheet-body">
           {@render children()}
         </div>

@@ -1,10 +1,11 @@
 <script lang="ts">
   /**
-   * Folha no celular; painel centralizado em telas largas com mouse.
+   * Folha no celular; janela central em tablet e telas grandes.
    * Fecha por Esc, toque fora, voltar ou arrastando para baixo (celular).
    */
   import type { Snippet } from 'svelte';
 
+  import { isWide } from '../lib/layout';
   import { sheetOpened } from '../lib/theme.svelte';
   import BottomDrawer from './BottomDrawer.svelte';
 
@@ -16,7 +17,7 @@
     children,
   }: { open: boolean; onclose: () => void; label: string; id?: string; children: Snippet } = $props();
 
-  const wide = typeof matchMedia !== 'undefined' && matchMedia('(min-width: 1024px) and (hover: hover)').matches;
+  const wide = isWide();
   let dlg = $state<HTMLDialogElement>();
 
   // Conta esta sheet como aberta para as barras do sistema escurecerem junto com o véu.
