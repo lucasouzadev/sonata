@@ -173,5 +173,5 @@
     {/if}
   {/if}
   <input bind:this={fileInput} type="file" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.opus,.flac,.caf,.aif,.aiff" hidden onchange={onfile} />
-  {#if !busy}<button class="pill ghost" onclick={close}>{t('cancel')}</button>{/if}
+  {#if !busy}<button class="pill ghost cancel" onclick={close}>{t('cancel')}</button>{/if}
 </Sheet>

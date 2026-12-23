@@ -279,7 +279,7 @@
     <!-- svelte-ignore a11y_autofocus -->
     <input class="field" bind:value={renameValue} maxlength="80" autofocus enterkeyhint="done" aria-label={t('rename')} />
     <div class="buttons">
-      <button type="button" class="pill" onclick={() => (app.renaming = null)}>{t('cancel')}</button>
+      <button type="button" class="pill cancel" onclick={() => (app.renaming = null)}>{t('cancel')}</button>
       <button type="submit" class="pill primary">{t('save')}</button>
     </div>
   </form>
@@ -289,7 +289,7 @@
   <h2>{t('deleteTitle', { title: deletingRec?.title ?? '' })}</h2>
   <p class="hint">{t('deleteBody')}</p>
   <div class="buttons">
-    <button class="pill" onclick={() => (app.deleting = null)}>{t('cancel')}</button>
+    <button class="pill cancel" onclick={() => (app.deleting = null)}>{t('cancel')}</button>
     <button
       class="pill danger"
       onclick={() => {
@@ -317,7 +317,7 @@
     <!-- svelte-ignore a11y_autofocus -->
     <input class="field" bind:value={projectName} maxlength="80" autofocus enterkeyhint="done" aria-label={t('projectName')} />
     <div class="buttons">
-      <button type="button" class="pill" onclick={() => (renamingProject = null)}>{t('cancel')}</button>
+      <button type="button" class="pill cancel" onclick={() => (renamingProject = null)}>{t('cancel')}</button>
       <button type="submit" class="pill primary">{t('save')}</button>
     </div>
   </form>
@@ -327,7 +327,7 @@
   <h2>{t('deleteProjectTitle', { name: deletingProj?.name ?? '' })}</h2>
   <p class="hint">{t('deleteProjectBody')}</p>
   <div class="buttons">
-    <button class="pill" onclick={() => (deletingProject = null)}>{t('cancel')}</button>
+    <button class="pill cancel" onclick={() => (deletingProject = null)}>{t('cancel')}</button>
     <button
       class="pill danger"
       onclick={() => {

@@ -1265,6 +1265,8 @@ def part_sheets(p) -> None:
             page.wait_for_timeout(700)
             bar = page.locator("dialog[open] .win-bar")
             if not window:
+                if not page.locator("dialog[open] button:visible", has_text="Cancelar").count():
+                    bad.append(f"{w}x{h}: folha sem Cancelar")
                 if bar.count():
                     bad.append(f"{w}x{h}: folha com barra de janela")
                 continue
@@ -1278,6 +1280,8 @@ def part_sheets(p) -> None:
             if not top:
                 bad.append(f"{w}x{h}: barra não está no topo")
             snap(page, f"54-barra-{w}x{h}")
+            if page.locator("dialog[open] button:visible", has_text="Cancelar").count():
+                bad.append(f"{w}x{h}: Cancelar repetido com o [x]")
             bar.locator("button").click()
             if open_count(page):
                 bad.append(f"{w}x{h}: [x] não fechou")

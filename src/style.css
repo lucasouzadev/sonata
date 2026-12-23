@@ -1558,6 +1558,11 @@ button:disabled {
   flex: 1;
 }
 
+/* Na janela, o [x] da barra já cancela. */
+.sheet.modal .cancel {
+  display: none;
+}
+
 .stack {
   display: grid;
   gap: 14px;
