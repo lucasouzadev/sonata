@@ -5,6 +5,7 @@
    * ícone e marca de escolhido; `grid` mostra as opções em colunas (as 12 notas).
    */
   import { sheetOpened } from '../lib/theme.svelte';
+  import BottomDrawer from './BottomDrawer.svelte';
   import Icon, { type IconName } from './Icon.svelte';
 
   export interface MenuItem {
@@ -23,9 +24,9 @@
     grid = 0,
   }: { anchor: HTMLElement | null; items: MenuItem[]; onclose: () => void; label: string; grid?: number } = $props();
 
-  let dlg: HTMLDialogElement;
+  let dlg = $state<HTMLDialogElement>();
+  let list = $state<HTMLUListElement>();
   let style = $state('');
-  let y0 = 0;
   const wide = typeof matchMedia !== 'undefined' && matchMedia('(min-width: 1024px) and (hover: hover)').matches;
 
   $effect(() => {
@@ -39,18 +40,26 @@
         ? `top:${Math.round(r.bottom + 6)}px;left:${Math.round(left)}px`
         : `bottom:${Math.round(window.innerHeight - r.top + 6)}px;left:${Math.round(left)}px`;
     }
-    dlg.showModal();
-    // Foco no item escolhido, para o teclado continuar dali.
-    (dlg.querySelector<HTMLElement>('[aria-checked="true"]') ?? dlg.querySelector<HTMLElement>('.mi'))?.focus({ preventScroll: true });
+    const panel = dlg;
+    panel?.showModal();
     if (!wide) sheetOpened(true);
     return () => {
-      if (dlg.open) dlg.close();
+      if (panel?.open) panel.close();
       if (!wide) sheetOpened(false);
     };
   });
 
+  // Foco no item escolhido, para o teclado continuar dali (a folha abre depois do menu montar).
+  $effect(() => {
+    if (!list) return;
+    const el = list;
+    requestAnimationFrame(() =>
+      (el.querySelector<HTMLElement>('[aria-checked="true"]') ?? el.querySelector<HTMLElement>('.mi'))?.focus({ preventScroll: true }),
+    );
+  });
+
   function onkeydown(e: KeyboardEvent) {
-    const all = [...dlg.querySelectorAll<HTMLElement>('.mi')];
+    const all = [...(list?.querySelectorAll<HTMLElement>('.mi') ?? [])];
     const i = all.indexOf(document.activeElement as HTMLElement);
     const step = grid && (e.key === 'ArrowDown' || e.key === 'ArrowUp') ? grid : 1;
     if (e.key === 'ArrowDown' || e.key === 'ArrowRight') all[Math.min(all.length - 1, i + step)]?.focus();
@@ -60,48 +69,50 @@
   }
 </script>
 
-<dialog
-  bind:this={dlg}
-  class={wide ? 'popover' : 'sheet'}
-  {style}
-  aria-label={label}
-  {onkeydown}
-  ontouchstart={(e) => (y0 = e.touches[0].clientY)}
-  ontouchend={(e) => {
-    // Arrastar a folha para baixo fecha, como nas outras; com a lista rolada, só rola.
-    if (!wide && e.changedTouches[0].clientY - y0 > 80 && (dlg.firstElementChild?.scrollTop ?? 0) <= 0) onclose();
-  }}
-  oncancel={(e) => {
-    e.preventDefault();
-    onclose();
-  }}
-  onclick={(e) => {
-    if (e.target === dlg) onclose();
-  }}
->
-  <div class={wide ? 'popover-body' : 'sheet-body'}>
-    {#if !wide}<div class="grabber" aria-hidden="true"></div>{/if}
-    <p class="cap menu-cap">{label}</p>
-    <ul class="menu" class:grid={grid > 0} style={grid ? `--cols:${grid}` : undefined} role="menu">
-      {#each items as item (item.label)}
-        <li role="none">
-          <button
-            role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
-            aria-checked={item.checked === undefined ? undefined : item.checked}
-            class="mi"
-            class:danger={item.danger}
-            class:mk={item.checked}
-            onclick={() => {
-              onclose();
-              item.onselect();
-            }}
-          >
-            {#if item.icon}<Icon name={item.icon} size={18} />{/if}
-            <span class="mi-l">{item.label}</span>
-            {#if item.checked && !grid}<Icon name="check" size={16} stroke={2} />{/if}
-          </button>
-        </li>
-      {/each}
-    </ul>
-  </div>
-</dialog>
+{#snippet content()}
+  <p class="cap menu-cap">{label}</p>
+  <ul bind:this={list} class="menu" class:grid={grid > 0} style={grid ? `--cols:${grid}` : undefined} role="menu">
+    {#each items as item (item.label)}
+      <li role="none">
+        <button
+          role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+          aria-checked={item.checked === undefined ? undefined : item.checked}
+          class="mi"
+          class:danger={item.danger}
+          class:mk={item.checked}
+          onclick={() => {
+            onclose();
+            item.onselect();
+          }}
+        >
+          {#if item.icon}<Icon name={item.icon} size={18} />{/if}
+          <span class="mi-l">{item.label}</span>
+          {#if item.checked && !grid}<Icon name="check" size={16} stroke={2} />{/if}
+        </button>
+      </li>
+    {/each}
+  </ul>
+{/snippet}
+
+{#if wide}
+  <dialog
+    bind:this={dlg}
+    class="popover"
+    {style}
+    aria-label={label}
+    {onkeydown}
+    oncancel={(e) => {
+      e.preventDefault();
+      onclose();
+    }}
+    onclick={(e) => {
+      if (e.target === dlg) onclose();
+    }}
+  >
+    <div class="popover-body">
+      {@render content()}
+    </div>
+  </dialog>
+{:else}
+  <BottomDrawer open {onclose} {label} {onkeydown} children={content} />
+{/if}

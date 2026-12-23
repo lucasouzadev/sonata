@@ -991,12 +991,38 @@ KEYBOARD = """(h) => {
   vv.dispatchEvent(new Event('resize'));
 }"""
 
-SWIPE_DOWN = """() => {
-  const el = document.querySelector('dialog[open] .grabber');
-  const t = (y) => new Touch({ identifier: 1, target: el, clientX: 100, clientY: y });
-  el.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [t(300)], changedTouches: [t(300)] }));
-  el.dispatchEvent(new TouchEvent('touchend', { bubbles: true, touches: [], changedTouches: [t(460)] }));
+# Puxadores que aparecem: o nosso (na página) e o da biblioteca (no shadow DOM).
+GRABBERS = """() => {
+  const d = document.querySelector('dialog[open]');
+  const all = [...d.querySelectorAll('.grabber')];
+  const sheet = d.querySelector('bottom-sheet');
+  if (sheet) all.push(...sheet.shadowRoot.querySelectorAll('.handle'));
+  const seen = all.filter((e) => e.getClientRects().length);
+  return [seen.length, seen.filter((e) => e.scrollHeight > e.clientHeight + 1).length];
 }"""
+
+
+def drag(page, dy: int, hold=None) -> None:
+    """Arrasta o título da folha com um toque de verdade (o navegador rola, não o teste)."""
+    box = page.locator("dialog[open] :is(h2, .menu-cap)").first.bounding_box()
+    x, y = box["x"] + 20, box["y"] + box["height"] / 2
+    cdp = page.context.new_cdp_session(page)
+
+    def touch(kind, ty):
+        points = [] if kind == "touchEnd" else [{"x": x, "y": ty}]
+        cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})
+
+    touch("touchStart", y)
+    for i in range(1, 13):
+        touch("touchMove", y + dy * i / 12)
+        page.wait_for_timeout(16)
+    if hold:
+        page.wait_for_timeout(200)
+        hold()
+    touch("touchEnd", y + dy)
+    cdp.detach()
+    page.wait_for_timeout(900)
+
 
 # Cada controle da folha aberta precisa caber na tela depois de rolar até ele.
 SHEET_FITS = """() => {
@@ -1137,7 +1163,7 @@ def part_sheets(p) -> None:
     def _():
         closers = {
             "voltar": lambda: page.go_back(),
-            "arrastar": lambda: page.evaluate(SWIPE_DOWN),
+            "arrastar": lambda: drag(page, 420),
             "Esc": lambda: page.keyboard.press("Escape"),
             "toque fora": lambda: page.touchscreen.tap(180, 40),
         }
@@ -1152,6 +1178,32 @@ def part_sheets(p) -> None:
                 bad.append(name)
                 home()
         check(not bad, f"não fecharam: {bad}")
+
+    @step(P, "Um só puxador, e a folha acompanha o dedo antes de soltar")
+    def _():
+        home()
+        bad = []
+        for label, opener in [("novo", "#btn-new-project"), ("ordenar", "#btn-sort")]:
+            page.click(opener)
+            page.wait_for_timeout(700)
+            count, broken = page.evaluate(GRABBERS)
+            if count != 1 or broken:
+                bad.append(f"{label}: {count} puxador(es), {broken} com texto sobrando")
+            title = page.locator("dialog[open] :is(h2, .menu-cap)").first
+            before = title.bounding_box()["y"]
+            moved = []
+            drag(page, 90, hold=lambda: moved.append(title.bounding_box()["y"] - before))
+            if moved[0] < 40:
+                bad.append(f"{label}: a folha andou {moved[0]:.0f} px com o dedo 90 px abaixo")
+            if not open_count(page):
+                bad.append(f"{label}: arrasto curto fechou")
+                home()
+                continue
+            drag(page, 420)
+            if open_count(page):
+                bad.append(f"{label}: arrasto longo não fechou")
+                home()
+        check(not bad, "; ".join(bad))
 
     @step(P, "Espaço e letras digitados numa folha não disparam gravação")
     def _():
@@ -1170,11 +1222,11 @@ def part_sheets(p) -> None:
             for label, opener in [("novo", lambda: page.click("#btn-new-project")), ("ordenar", lambda: page.click("#btn-sort"))]:
                 home()
                 opener()
-                page.wait_for_timeout(400)
+                page.wait_for_timeout(800)  # a folha sobe e encaixa em 0,5 s
                 bad += [f"{w}x{h} {label}: {b}" for b in page.evaluate(SHEET_FITS)]
                 snap(page, f"52-{label}-{w}x{h}")
             open_rename()
-            page.wait_for_timeout(400)
+            page.wait_for_timeout(800)  # a folha sobe e encaixa em 0,5 s
             bad += [f"{w}x{h} renomear: {b}" for b in page.evaluate(SHEET_FITS)]
         page.set_viewport_size({"width": 360, "height": 640})
         check(not bad, "; ".join(bad))

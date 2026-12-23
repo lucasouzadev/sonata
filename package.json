@@ -24,6 +24,7 @@
     "@lucide/svelte": "1.74.0",
     "@sentry/svelte": "11.28.0",
     "posthog-js": "1.467.2",
+    "pure-web-bottom-sheet": "1.1.1",
     "sonata-audio": "file:./plugins/sonata-audio"
   },
   "devDependencies": {
