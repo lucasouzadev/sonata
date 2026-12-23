@@ -54,12 +54,18 @@ find_xy() {
 import re, sys, xml.etree.ElementTree as ET
 specs = sys.argv[2].split("|")
 ids = [x[1:] for x in specs if x.startswith("#")]
-labels = [x.casefold() for x in specs if not x.startswith("#")]
+fields = [int(x[1:]) for x in specs if x.startswith("@")]
+labels = [x.casefold() for x in specs if x[:1] not in "#@"]
 nodes = [(n, (n.get("text") or n.get("content-desc") or "").strip()) for n in ET.parse(sys.argv[1]).iter("node")]
 def center(n):
     a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds", "")))
     print((a + c) // 2, (b + d) // 2)
     sys.exit(0)
+# 0) "@2" = o segundo campo de texto da tela (a dica do campo não chega à árvore)
+edits = [n for n, _ in nodes if n.get("class") == "android.widget.EditText"]
+for i in fields:
+    if i <= len(edits):
+        center(edits[i - 1])
 # 1) pelo id do HTML (a WebView o expõe como resource-id)
 for n, _ in nodes:
     rid = n.get("resource-id") or ""
@@ -127,12 +133,12 @@ fresh() { adb shell am force-stop "$APP"; adb shell am start -W -n "$APP/.MainAc
 fresh
 if tap "New project|Novo projeto"; then
   sleep 3
-  if tap "Project name|Nome do projeto"; then
+  if tap "@1"; then
     sleep 3
     if keyboard_open; then ok "o teclado abriu no nome do projeto"; else bad "o teclado não abriu no nome do projeto"; fi
     shot 6-teclado-projeto
-    above_keyboard "Project name|Nome do projeto" "campo do nome"
-    above_keyboard "Audio file link|Link de um" "campo do link"
+    above_keyboard "@1" "campo do nome"
+    above_keyboard "@2" "campo do link"
     adb shell input keyevent 4; sleep 2
     if keyboard_open; then bad "voltar não fechou o teclado"; else ok "voltar fechou o teclado"; fi
   else bad "sem o campo do nome do projeto"; fi
@@ -150,7 +156,7 @@ if tap "#btn-quick|Tune and record|Afinar e gravar"; then
 fi
 
 fresh
-if tap "0:0"; then
+if tap "0:"; then
   sleep 3
   if tap "rename|renomear"; then
     sleep 4
