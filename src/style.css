@@ -1326,9 +1326,49 @@ button:disabled {
   padding: 10px max(20px, var(--safe-right)) calc(var(--safe-bottom) + 20px) max(20px, var(--safe-left));
 }
 
+.sheet.modal[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Barra de título de terminal: o que diz que isto é uma janela. */
+.win-bar {
+  order: -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-left: 20px;
+  background: var(--ink);
+  color: var(--scr);
+  font: 13px/1 var(--mono);
+  text-transform: lowercase;
+}
+
+.win-bar span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.win-bar button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  min-width: 44px;
+  min-height: 40px;
+  cursor: pointer;
+}
+
+.win-bar button:focus-visible {
+  outline: 2px solid var(--scr);
+  outline-offset: -4px;
+}
+
 .modal .sheet-body {
   padding-top: 24px; /* sem puxador, o título precisa de folga própria */
-  max-height: inherit;
+  min-height: 0;
   overflow-y: auto;
   scrollbar-width: none;
 }

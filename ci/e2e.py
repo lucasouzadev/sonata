@@ -1237,6 +1237,8 @@ def part_sheets(p) -> None:
         sizes = [(768, 1024, False), (820, 1180, False), (1180, 820, False), (390, 844, True), (844, 390, True)]
         for w, h, sheet in sizes:
             page.set_viewport_size({"width": w, "height": h})
+            # Mudar a largura fecha o que estiver aberto, e isso volta no histórico: espera assentar.
+            page.wait_for_timeout(500)
             for label, opener in [("novo", "#btn-new-project"), ("ordenar", "#btn-sort")]:
                 home()
                 page.click(opener)
@@ -1249,6 +1251,36 @@ def part_sheets(p) -> None:
                     if top < 18:
                         bad.append(f"{w}x{h}: título a {top:.0f} px do topo da janela")
                     snap(page, f"53-janela-{w}x{h}")
+        page.set_viewport_size({"width": 360, "height": 640})
+        check(not bad, "; ".join(bad))
+
+    @step(P, "Janela de tablet e desktop tem barra de terminal que fecha; celular não")
+    def _():
+        bad = []
+        for w, h, window in [(1180, 820, True), (820, 1180, True), (390, 844, False)]:
+            page.set_viewport_size({"width": w, "height": h})
+            page.wait_for_timeout(500)
+            home()
+            page.click("#btn-new-project")
+            page.wait_for_timeout(700)
+            bar = page.locator("dialog[open] .win-bar")
+            if not window:
+                if bar.count():
+                    bad.append(f"{w}x{h}: folha com barra de janela")
+                continue
+            if bar.count() != 1 or "sonata" not in bar.inner_text().lower():
+                bad.append(f"{w}x{h}: sem barra")
+                continue
+            focus = page.evaluate("document.activeElement.tagName")
+            if focus != "INPUT":
+                bad.append(f"{w}x{h}: foco abriu em {focus}, não no campo")
+            top = page.evaluate("(() => { const d = document.querySelector('dialog[open]'); return d.querySelector('.win-bar').getBoundingClientRect().bottom <= d.querySelector('h2').getBoundingClientRect().top })()")
+            if not top:
+                bad.append(f"{w}x{h}: barra não está no topo")
+            snap(page, f"54-barra-{w}x{h}")
+            bar.locator("button").click()
+            if open_count(page):
+                bad.append(f"{w}x{h}: [x] não fechou")
         page.set_viewport_size({"width": 360, "height": 640})
         check(not bad, "; ".join(bad))
 

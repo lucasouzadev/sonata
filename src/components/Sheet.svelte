@@ -6,6 +6,7 @@
   import type { Snippet } from 'svelte';
 
   import { isWide } from '../lib/layout';
+  import { t } from '../lib/i18n';
   import { sheetOpened } from '../lib/theme.svelte';
   import BottomDrawer from './BottomDrawer.svelte';
 
@@ -52,6 +53,11 @@
     {#if open}
       <div class="sheet-body">
         {@render children()}
+      </div>
+      <!-- Depois no código para o foco abrir no conteúdo; o CSS a põe no topo. -->
+      <div class="win-bar">
+        <span>sonata — {label}</span>
+        <button type="button" aria-label={t('close')} onclick={onclose}>[x]</button>
       </div>
     {/if}
   </dialog>
