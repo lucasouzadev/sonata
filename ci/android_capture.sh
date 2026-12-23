@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # Instala o APK no emulador, abre o afinador e tira capturas de tela.
-# Uso: bash ci/android_capture.sh <apk> <pasta de saída>
+# Com "chrome" no lugar do APK, faz as mesmas verificações no site (dist/) aberto no Chrome do emulador.
+# Uso: bash ci/android_capture.sh <apk|chrome> <pasta de saída>
 set -euo pipefail
 APK="$1"; OUT="$2"; APP=app.sonata.poc
+URL=http://localhost:4173/
+[ "$APK" = chrome ] && APP=com.android.chrome
 mkdir -p "$OUT"
 
 # O emulador do Actions às vezes para de responder: nenhum comando adb espera mais de 60 s.
@@ -57,12 +60,14 @@ ids = [x[1:] for x in specs if x.startswith("#")]
 fields = [int(x[1:]) for x in specs if x.startswith("@")]
 labels = [x.casefold() for x in specs if x[:1] not in "#@"]
 nodes = [(n, (n.get("text") or n.get("content-desc") or "").strip()) for n in ET.parse(sys.argv[1]).iter("node")]
+# A barra de endereço e os botões do Chrome não fazem parte do site.
+chrome_ui = lambda n: (n.get("resource-id") or "").startswith("com.android.chrome:id/")
 def center(n):
     a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds", "")))
     print((a + c) // 2, (b + d) // 2)
     sys.exit(0)
 # 0) "@2" = o segundo campo de texto da tela (a dica do campo não chega à árvore)
-edits = [n for n, _ in nodes if n.get("class") == "android.widget.EditText"]
+edits = [n for n, _ in nodes if n.get("class") == "android.widget.EditText" and not chrome_ui(n)]
 for i in fields:
     if i <= len(edits):
         center(edits[i - 1])
@@ -88,18 +93,48 @@ PY
 # O lançador do emulador às vezes trava na máquina do CI e o aviso "isn't responding" cobre o app.
 adb shell settings put global hide_error_dialogs 1 || true
 adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true
-adb install -r "$APK"
+open_app() {
+  if [ "$APK" = chrome ]; then adb shell am start -W -a android.intent.action.VIEW -d "$URL" -p "$APP"
+  else adb shell am start -W -n "$APP/.MainActivity"; fi
+}
+# Toca em $1 se estiver na tela agora (avisos do Chrome, que nem sempre aparecem).
+tap_if_shown() {
+  local xy
+  timeout 40 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && timeout 20 adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 || return 0
+  xy=$(find_xy "$1" 2>/dev/null) || return 0
+  echo "aviso: toque em '$1' ($xy)"
+  # shellcheck disable=SC2086
+  adb shell input tap $xy; sleep 3
+}
+allow_mic() {
+  [ "$APK" = chrome ] || return 0
+  tap_if_shown "While visiting|Allow while|Allow this time|Allow|Permitir"; sleep 3
+}
+
+if [ "$APK" = chrome ]; then
+  npx vite preview --port 4173 --strictPort --host 127.0.0.1 > "$OUT/preview.log" 2>&1 &
+  SERVER=$!; trap 'kill "$SERVER" 2>/dev/null || true' EXIT
+  for _ in $(seq 30); do curl -fs "$URL" >/dev/null && break; sleep 1; done
+  adb reverse tcp:4173 tcp:4173
+  # Pula as telas de boas-vindas do Chrome.
+  adb shell 'echo "_ --disable-fre --no-first-run --no-default-browser-check --disable-notifications" > /data/local/tmp/chrome-command-line'
+  adb shell am set-debug-app --persistent "$APP" || true
+  adb shell dumpsys package "$APP" | grep -m1 versionName || true
+else
+  adb install -r "$APK"
+fi
 adb shell pm grant "$APP" android.permission.RECORD_AUDIO || true
 adb logcat -c || true
-adb shell am start -W -n "$APP/.MainActivity"
+open_app
 sleep 15
+[ "$APK" = chrome ] && tap_if_shown "No thanks|Não, obrigado|Use without an account|Got it"
 shot 1-biblioteca
 
-if tap "#btn-quick|Tune and record|Afinar e gravar"; then sleep 8; fi
+if tap "#btn-quick|Tune and record|Afinar e gravar"; then sleep 5; allow_mic; sleep 3; fi
 shot 2-roda
 
 if tap "#btn-record|Record|Gravar"; then
-  sleep 5; shot 3-gravando
+  sleep 3; allow_mic; sleep 2; shot 3-gravando
   tap "#btn-record|Stop|Parar" || true; sleep 4; shot 4-gravacao-aberta
   tap "Back|Voltar" || true; sleep 3; shot 5-biblioteca
 fi
@@ -128,7 +163,7 @@ above_keyboard() { # $1 = o que procurar, $2 = nome para o relatório
   else bad "$2 atrás do teclado (y=$y, teclado em $top)"; fi
 }
 
-fresh() { adb shell am force-stop "$APP"; adb shell am start -W -n "$APP/.MainActivity" >/dev/null; sleep 8; }
+fresh() { adb shell am force-stop "$APP"; open_app >/dev/null; sleep 8; }
 
 fresh
 if tap "New project|Novo projeto"; then
@@ -151,7 +186,7 @@ else bad "sem o botão Novo projeto"; fi
 
 fresh
 if tap "#btn-quick|Tune and record|Afinar e gravar"; then
-  sleep 6; adb shell input keyevent 4; sleep 3
+  sleep 4; allow_mic; sleep 2; adb shell input keyevent 4; sleep 3
   if in_app && on_screen "Tune and record|Afinar e gravar"; then ok "voltar no afinador volta à biblioteca"; else bad "voltar no afinador saiu do app"; fi
 fi
 
@@ -170,8 +205,8 @@ echo "teclado e voltar: $FAILS falha(s)" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/n
 adb logcat -d > "$OUT/logcat.txt" || true
 rm -f "$OUT/ui.xml"
 {
-  echo "## Capturas no emulador Android"
-  echo "- Imagens no artefato **sonata-android-capturas**: $(cd "$OUT" && echo ./*.png)"
+  echo "## Capturas no emulador Android ($([ "$APK" = chrome ] && echo "site no Chrome" || echo "app instalado"))"
+  echo "- Imagens: $(cd "$OUT" && echo ./*.png)"
   echo "- O emulador não tem microfone de verdade, então a roda não acende nenhuma nota e a gravação sai em silêncio."
 } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 [ "$FAILS" -eq 0 ]
