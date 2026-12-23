@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { unlockWebAudio } from 'sonata-audio';
 
   import Library from './components/Library.svelte';
@@ -7,8 +8,10 @@
   import RecordingView from './components/RecordingView.svelte';
   import ReferenceSheet from './components/ReferenceSheet.svelte';
   import Sheet from './components/Sheet.svelte';
+  import Welcome from './components/Welcome.svelte';
   import {
     app,
+    createExample,
     createProject,
     deleteProject,
     deleteRecording,
@@ -20,14 +23,24 @@
     toast,
   } from './lib/app.svelte';
   import { t } from './lib/i18n';
+  import { initKeyboard } from './lib/keyboard';
   import { initTheme } from './lib/theme.svelte';
   import { initTuner, setTunerHooks, startTuner, stopRecording, stopTuner, tuner } from './lib/tuner.svelte';
   import { track, trackScreen } from './lib/observability/analytics';
 
   initTheme();
+  $effect(() => initKeyboard());
   initTuner();
 
   /** Tela larga: biblioteca fixa à esquerda e a tela ativa à direita, como no protótipo. */
+  // Um aviso vale para a tela em que nasceu: ao navegar, o antigo sai.
+  $effect(() => {
+    void [app.screen, app.openId, app.projectId];
+    untrack(() => {
+      if (app.toast && Date.now() - app.toast.key > 1000) app.toast = null;
+    });
+  });
+
   const wideMq = typeof matchMedia !== 'undefined' ? matchMedia('(min-width: 1024px)') : null;
   let wide = $state(wideMq?.matches ?? false);
   $effect(() => {
@@ -50,7 +63,7 @@
           app.openId = null;
           app.projectId = target.projectId;
           app.screen = 'project';
-          if (rec) toast(t('referenceSet'));
+          if (rec?.stats?.voiced) toast(t('referenceSet'));
         } else if (rec) {
           app.openId = rec.id;
           app.screen = 'recording';
@@ -106,6 +119,78 @@
     await stopTuner();
   }
 
+  function closeRecording() {
+    const pid = openRec?.projectId;
+    app.openId = null;
+    if (pid && projectById(pid)) {
+      app.projectId = pid;
+      app.screen = 'project';
+    } else app.screen = 'library';
+  }
+
+  function closeProject() {
+    app.projectId = null;
+    app.screen = 'library';
+  }
+
+  async function goBack() {
+    if (app.screen === 'recorder') await leaveRecorder();
+    else if (app.screen === 'recording') closeRecording();
+    else if (app.screen === 'project') closeProject();
+  }
+
+  /**
+   * O voltar do navegador (e do Android) faz o mesmo que o voltar da tela. Fora da
+   * biblioteca, ou com uma folha aberta, existe sempre uma entrada a mais no histórico:
+   * voltar gasta essa entrada, fecha a folha ou recua um passo e, se ainda houver para
+   * onde voltar, a entrada é reposta.
+   */
+  let guarded = false;
+  let ownBack = false;
+  function syncHistory() {
+    const deep = app.screen !== 'library' || document.querySelector('dialog[open]') !== null;
+    if (deep && !guarded) {
+      history.pushState({ sonata: true }, '');
+      guarded = true;
+    } else if (!deep && guarded) {
+      guarded = false;
+      ownBack = true;
+      history.back();
+    }
+  }
+  $effect(() => {
+    void app.screen;
+    syncHistory();
+  });
+  // As folhas abrem e fecham em vários componentes: o que conta é haver um <dialog> aberto.
+  $effect(() => {
+    const dialogs = new MutationObserver(syncHistory);
+    dialogs.observe(document.body, { subtree: true, childList: true, attributeFilter: ['open'] });
+    return () => dialogs.disconnect();
+  });
+  async function onpopstate() {
+    if (ownBack) {
+      ownBack = false;
+      // Abriu outra tela antes de o navegador terminar de voltar: repõe a entrada.
+      if (guarded) history.pushState({ sonata: true }, '');
+      return;
+    }
+    if (!guarded) return;
+    guarded = false;
+    const sheet = [...document.querySelectorAll('dialog[open]')].pop();
+    if (sheet) sheet.dispatchEvent(new Event('cancel', { cancelable: true }));
+    else await goBack();
+    syncHistory();
+  }
+
+  async function openExample() {
+    const p = await createExample();
+    if (!p || app.screen !== 'library') return;
+    app.openId = null;
+    app.projectId = p.id;
+    app.screen = 'project';
+  }
+
   let renameValue = $state('');
   $effect(() => {
     if (app.renaming) renameValue = app.recordings.find((r) => r.id === app.renaming)?.title ?? '';
@@ -133,14 +218,14 @@
   }
 </script>
 
-<svelte:window onkeydown={onkey} />
+<svelte:window onkeydown={onkey} {onpopstate} />
 
 <div class="crt">
 <div class="app" class:wide data-screen={app.screen}>
   <div class="panes">
   {#if wide}
     <div class="pane pane-lib">
-      <Library onquick={quickRecord} onrenameproject={startRenameProject} ondeleteproject={(id) => (deletingProject = id)} />
+      <Library wide onquick={quickRecord} onexample={openExample} />
     </div>
   {/if}
   <div class="pane screen" data-screen={app.screen}>
@@ -149,14 +234,7 @@
   {:else if app.screen === 'recording' && openRec}
     <RecordingView
       rec={openRec}
-      onback={() => {
-        const pid = openRec.projectId;
-        app.openId = null;
-        if (pid && projectById(pid)) {
-          app.projectId = pid;
-          app.screen = 'project';
-        } else app.screen = 'library';
-      }}
+      onback={closeRecording}
       onnew={() => {
         const pid = openRec.role === 'take' ? openRec.projectId : undefined;
         if (pid) recordTake(pid);
@@ -166,24 +244,21 @@
   {:else if openProject}
     <ProjectView
       project={openProject}
-      onback={() => {
-        app.projectId = null;
-        app.screen = 'library';
-      }}
+      onback={closeProject}
       onrecord={() => openProject && recordTake(openProject.id)}
       onrename={() => openProject && startRenameProject(openProject.id)}
       ondelete={() => openProject && (deletingProject = openProject.id)}
     />
   {:else if wide}
     <main class="scroll idle">
-      <div class="stat">
-        <div class="wn">{app.recordings.length}</div>
-        <p class="wcn">{t('tabRecordings').toLowerCase()}</p>
-      </div>
-      <p class="sum center">{t('tagline')}</p>
+      {#if app.loaded && !app.recordings.length && !app.projects.length && !app.libraryError}
+        <Welcome onexample={openExample} />
+      {:else if app.loaded}
+        <p class="sum center">{t('pickOne')}</p>
+      {/if}
     </main>
   {:else}
-    <Library onquick={quickRecord} onrenameproject={startRenameProject} ondeleteproject={(id) => (deletingProject = id)} />
+    <Library onquick={quickRecord} onexample={openExample} />
   {/if}
   </div>
   </div>
@@ -202,9 +277,9 @@
     }}
   >
     <!-- svelte-ignore a11y_autofocus -->
-    <input class="field" bind:value={renameValue} maxlength="80" autofocus aria-label={t('rename')} />
+    <input class="field" bind:value={renameValue} maxlength="80" autofocus enterkeyhint="done" aria-label={t('rename')} />
     <div class="buttons">
-      <button type="button" class="pill" onclick={() => (app.renaming = null)}>{t('cancel')}</button>
+      <button type="button" class="pill cancel" onclick={() => (app.renaming = null)}>{t('cancel')}</button>
       <button type="submit" class="pill primary">{t('save')}</button>
     </div>
   </form>
@@ -214,7 +289,7 @@
   <h2>{t('deleteTitle', { title: deletingRec?.title ?? '' })}</h2>
   <p class="hint">{t('deleteBody')}</p>
   <div class="buttons">
-    <button class="pill" onclick={() => (app.deleting = null)}>{t('cancel')}</button>
+    <button class="pill cancel" onclick={() => (app.deleting = null)}>{t('cancel')}</button>
     <button
       class="pill danger"
       onclick={() => {
@@ -228,8 +303,8 @@
 
 <ReferenceSheet onrecord={recordReference} />
 
-<Sheet open={renamingProject !== null} label={t('renameProjectAction')} onclose={() => (renamingProject = null)}>
-  <h2>{t('renameProjectAction')}</h2>
+<Sheet open={renamingProject !== null} label={t('projectName')} onclose={() => (renamingProject = null)}>
+  <h2>{t('projectName')}</h2>
   <form
     class="stack"
     onsubmit={(e) => {
@@ -240,9 +315,9 @@
     }}
   >
     <!-- svelte-ignore a11y_autofocus -->
-    <input class="field" bind:value={projectName} maxlength="80" autofocus aria-label={t('projectName')} />
+    <input class="field" bind:value={projectName} maxlength="80" autofocus enterkeyhint="done" aria-label={t('projectName')} />
     <div class="buttons">
-      <button type="button" class="pill" onclick={() => (renamingProject = null)}>{t('cancel')}</button>
+      <button type="button" class="pill cancel" onclick={() => (renamingProject = null)}>{t('cancel')}</button>
       <button type="submit" class="pill primary">{t('save')}</button>
     </div>
   </form>
@@ -252,14 +327,14 @@
   <h2>{t('deleteProjectTitle', { name: deletingProj?.name ?? '' })}</h2>
   <p class="hint">{t('deleteProjectBody')}</p>
   <div class="buttons">
-    <button class="pill" onclick={() => (deletingProject = null)}>{t('cancel')}</button>
+    <button class="pill cancel" onclick={() => (deletingProject = null)}>{t('cancel')}</button>
     <button
       class="pill danger"
       onclick={() => {
         const id = deletingProject;
         deletingProject = null;
         if (id) void deleteProject(id);
-      }}>{t('deleteProject')}</button
+      }}>{t('delete')}</button
     >
   </div>
 </Sheet>

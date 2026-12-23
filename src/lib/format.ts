@@ -11,7 +11,7 @@ export function stopwatch(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 100));
   const m = Math.floor(total / 600);
   const s = Math.floor(total / 10) % 60;
-  return `${m}:${String(s).padStart(2, '0')},${total % 10}`;
+  return `${m}:${String(s).padStart(2, '0')}${locale === 'pt-BR' ? ',' : '.'}${total % 10}`;
 }
 
 export function shortDate(iso: string): string {

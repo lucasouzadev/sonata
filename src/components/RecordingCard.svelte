@@ -1,27 +1,21 @@
 <script lang="ts">
-  /** Linha da biblioteca: título, pontilhado até a duração; embaixo a data, a nota mais tocada e a afinação. */
-  import { duration, shortDate } from '../lib/format';
+  /** Linha da biblioteca: título e duração; embaixo, quanto ficou no tom. */
+  import { dateTime, duration, shortDate } from '../lib/format';
   import { t } from '../lib/i18n';
   import Icon from './Icon.svelte';
   import type { Recording } from '../lib/library';
 
-  let { rec, current = false, onopen, onmenu }: { rec: Recording; current?: boolean; onopen: () => void; onmenu: (el: HTMLElement) => void } =
-    $props();
+  let { rec, current = false, onopen }: { rec: Recording; current?: boolean; onopen: () => void } = $props();
 
-  const pct = $derived(rec.stats && rec.stats.voiced ? rec.stats.pctInTune : null);
-  let menuBtn: HTMLButtonElement;
+  /** O nome automático já é a data: só mostra a data quando a gravação foi renomeada. */
+  const date = $derived(rec.title.includes(dateTime(rec.createdAt)) ? '' : shortDate(rec.createdAt));
+  const tuned = $derived(rec.stats?.voiced ? `${rec.stats.pctInTune}% ${t('inTune')}` : '');
 </script>
 
-<article class="card lrow ic">
+<article class="card lrow ic" class:one={!date && !tuned}>
   <span class="lead" aria-hidden="true"><Icon name="wave" size={18} /></span>
   <button class="lrow-main" onclick={onopen} aria-current={current ? 'true' : undefined}>
     <span class="ln"><span class="k">{rec.title}</span><span class="d"></span><span class="v">{duration(rec.durationMs)}</span></span>
-    <span class="meta">
-      <span>{shortDate(rec.createdAt)}{rec.stats?.topNote ? ` · ${rec.stats.topNote}` : ''}</span>
-      {#if pct !== null}
-        <span class="tag {pct >= 80 ? 'ok' : pct < 50 ? 'er' : 'pl'}">{pct >= 80 ? '✓ ' : pct < 50 ? '! ' : ''}{pct}% {t('inTune').toLowerCase()}</span>
-      {/if}
-    </span>
+    {#if date || tuned}<span class="meta"><span>{[date, tuned].filter(Boolean).join(' · ')}</span></span>{/if}
   </button>
-  <button class="ib lrow-more" bind:this={menuBtn} aria-label={t('more')} onclick={() => onmenu(menuBtn)}><Icon name="more" size={20} /></button>
 </article>

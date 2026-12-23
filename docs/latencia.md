@@ -5,7 +5,12 @@ O caminho é microfone → plugin nativo (Swift/Kotlin) → ponte do Capacitor �
 
 ## O que a tela mostra
 
-Na tela do afinador, toque em Ajustes (ícone de controles no canto superior direito) e role até Latência. O painel mostra mediana (p50) e pior caso típico (p95) dos últimos 300 eventos:
+O painel é de teste e não aparece para quem só usa o app. Para ligar:
+
+- **No navegador:** abra o endereço com `?diagnostico` no fim.
+- **No app instalado:** faça o build com `VITE_DIAGNOSTICO=1 npm run build` e sincronize como sempre (`npx cap sync`).
+
+Na tela do afinador, toque em **diagnóstico** e vá até Latência. O painel mostra mediana (p50) e pior caso típico (p95) dos últimos 300 eventos:
 
 | Linha | O que é |
 | --- | --- |
@@ -27,9 +32,9 @@ Embaixo da tabela aparecem taxa de eventos, fps, taxa de amostragem, tamanho do 
 ## Roteiro de teste
 
 1. Feche outros apps que usem áudio e deixe o aparelho fora do modo de economia de bateria.
-2. Toque em **Iniciar** e toque notas sustentadas no instrumento por uns 30 segundos (corda solta, uma por vez).
+2. Abra **Afinar e gravar** e toque notas sustentadas no instrumento por uns 30 segundos (corda solta, uma por vez).
 3. Abra o painel de latência, anote o p50 e o p95 do total e toque em **Copiar resultado**.
-4. Em **Ajustes**, repita com:
+4. No mesmo painel, repita com:
    - janela 4096 (para baixo e notas graves);
    - 60 eventos por segundo;
    - no iPhone, buffer de I/O de 10 e 20 ms.

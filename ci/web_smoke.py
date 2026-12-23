@@ -1,8 +1,8 @@
 """
 Teste de fumaça da tela web no Chrome sem janela, com um microfone falso.
 
-Gera um Lá 3 desafinado (+8 cents), serve o build (dist/) com o Vite, abre a
-Gravação rápida, confere a nota detectada, grava 4 s, confere a gravação
+Gera um Lá 3 desafinado (+8 cents), serve o build (dist/) com o Vite, abre o
+afinador, confere a nota detectada, grava 4 s, confere a gravação
 na biblioteca (inclusive depois de recarregar). Salva capturas de tela e
 escreve um resumo para o GitHub Actions.
 
@@ -94,18 +94,17 @@ try:
         logs: list[str] = []
         page.on("console", lambda m: logs.append(m.text))
         page.on("pageerror", lambda e: logs.append(f"ERRO {e}"))
-        page.goto(f"http://127.0.0.1:{PORT}/")
+        page.goto(f"http://127.0.0.1:{PORT}/?diagnostico")
         page.wait_for_selector("#btn-quick")
         page.wait_for_timeout(800)
         page.screenshot(path=f"{OUT}/1-biblioteca-vazia.png")
 
-        # Gravação rápida: abre a roda com o afinador ligado.
+        # Afinar e gravar: abre a roda com o afinador ligado.
         page.click("#btn-quick")
         # Espera os eventos começarem (o plano B do worklet pode levar uns 3 s).
         deadline = time.time() + 30
         while time.time() < deadline:
-            q = page.inner_text("#quick")
-            if "ev/s" in q and not q.split("·")[-1].strip().startswith("0 "):
+            if page.locator("#quick[data-live=true]").count():
                 break
             page.wait_for_timeout(500)
         page.wait_for_timeout(4000)

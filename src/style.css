@@ -154,7 +154,7 @@ button:disabled {
 }
 
 /* Desktop: o app dentro de um monitor, biblioteca à esquerda e a tela ativa à direita. */
-@media (min-width: 900px) {
+@media (min-width: 900px) and (min-height: 560px) {
   html,
   body {
     background: var(--page, var(--bez));
@@ -182,6 +182,8 @@ button:disabled {
 .app.wide .panes {
   display: grid;
   grid-template-columns: minmax(0, 400px) minmax(0, 1fr);
+  /* Sem isto a linha cresce com o conteúdo e os botões do rodapé saem da janela. */
+  grid-template-rows: minmax(0, 1fr);
 }
 
 .app.wide .pane-lib::after {
@@ -262,7 +264,7 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
-@media (min-width: 900px) {
+@media (min-width: 900px) and (min-height: 560px) {
   .dock {
     padding-bottom: 20px;
   }
@@ -321,17 +323,6 @@ button:disabled {
   margin: 2px 0 18px;
 }
 
-.hd-row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.hd-row .ib {
-  margin: 2px -10px 0 0;
-}
-
 .ttl {
   font: 600 64px/0.92 var(--serif);
   font-size: clamp(48px, 15cqw, 72px);
@@ -353,20 +344,6 @@ button:disabled {
   font-size: 13px;
   color: var(--mut);
   font-variant-numeric: tabular-nums;
-}
-
-.sub b {
-  font-weight: 600;
-  color: var(--ink);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  font-size: 12px;
-}
-
-.sub > * + *::before {
-  content: '·';
-  margin-right: 1ch;
-  color: var(--asc);
 }
 
 .sum {
@@ -392,8 +369,8 @@ button:disabled {
 .ln .k {
   overflow: hidden;
   text-overflow: ellipsis;
-  flex: none;
-  max-width: 72%;
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 .ln .k::before {
@@ -402,11 +379,11 @@ button:disabled {
 }
 
 .ln .d {
-  flex: 1;
+  flex: 1 0 2ch;
+  width: 0;
   overflow: hidden;
   color: var(--mut);
   opacity: 0.4;
-  min-width: 2ch;
 }
 
 .ln .d::before {
@@ -463,14 +440,6 @@ button:disabled {
   color: var(--mut);
 }
 
-.br.cb::before {
-  content: '{\00a0';
-}
-
-.br.cb::after {
-  content: '\00a0}';
-}
-
 .br[aria-selected='true'] .t,
 .br[aria-pressed='true'] .t {
   background: linear-gradient(transparent 12%, var(--hl) 12% 90%, transparent 90%);
@@ -498,54 +467,9 @@ button:disabled {
   color: var(--ink);
 }
 
-.ib.sm {
-  min-width: 36px;
-  min-height: 36px;
-  color: var(--mut);
-}
-
 @media (hover: hover) {
   .ib:hover {
     background: color-mix(in srgb, var(--ink) 7%, transparent);
-  }
-}
-
-.badge {
-  position: absolute;
-  top: 9px;
-  right: 8px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--err);
-  box-shadow: 0 0 0 2px var(--scr);
-}
-
-/* Chip: botão que abre um menu (tom, escala, instrumento, ordem). */
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 40px;
-  padding: 0 10px;
-  border: 1px dashed var(--rule);
-  font-size: 14px;
-  white-space: nowrap;
-}
-
-.chip-v {
-  font-weight: 600;
-}
-
-.chip[aria-expanded='true'] {
-  border-style: solid;
-  border-color: var(--ink);
-}
-
-@media (hover: hover) {
-  .chip:not(:disabled):hover {
-    border-style: solid;
-    border-color: var(--ink);
   }
 }
 
@@ -568,33 +492,9 @@ button:disabled {
   color: var(--on-hl);
 }
 
-.tag.pj {
-  background: var(--ink);
-  color: var(--scr);
-}
-
-.tag.ok {
-  color: var(--mut);
-  font-weight: 500;
-}
-
 .tag.pl {
   color: var(--ink);
   box-shadow: inset 0 0 0 1px var(--rule);
-}
-
-.rule {
-  overflow: hidden;
-  white-space: nowrap;
-  color: var(--mut);
-  opacity: 0.6;
-  margin: 14px 0;
-  line-height: 1;
-  letter-spacing: 0.06em;
-}
-
-.rule::before {
-  content: '--------------------------------------------------------------------------------------------------------------------';
 }
 
 .cap {
@@ -605,13 +505,28 @@ button:disabled {
   font-size: 12px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  margin: 14px 0 2px;
+  margin: 22px 0 2px;
   color: var(--mut);
 }
 
-.cap .cnt {
+.cap .v {
+  margin-left: auto;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 13px;
   color: var(--ink);
-  font-variant-numeric: tabular-nums;
+}
+
+/* Título de seção com uma ação do lado (ordenar). */
+.cap-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 14px;
+}
+
+.cap-row .cap {
+  margin: 0;
 }
 
 .meta {
@@ -628,6 +543,11 @@ button:disabled {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A frase que explica o que é um projeto quebra a linha em vez de sumir com "…". */
+.new .meta > :first-child {
+  white-space: normal;
 }
 
 .meta .tag,
@@ -657,36 +577,6 @@ button:disabled {
   color: var(--on-err);
 }
 
-.sq {
-  flex: none;
-  display: grid;
-  place-items: center;
-  min-width: 54px;
-  min-height: 54px;
-  padding: 0 10px;
-  background: var(--ink);
-  color: var(--scr);
-  font-weight: 600;
-  font-size: 17px;
-  white-space: nowrap;
-}
-
-.sq.lt {
-  background: color-mix(in srgb, var(--ink) 9%, transparent);
-  color: var(--ink);
-  font-size: 15px;
-}
-
-.sq.lt.on {
-  background: var(--hl);
-  color: var(--on-hl);
-}
-
-#btn-mic[aria-pressed='false'] {
-  color: var(--mut);
-  text-decoration: line-through;
-}
-
 .dot {
   display: inline-block;
   width: 0.62em;
@@ -698,6 +588,11 @@ button:disabled {
 
 .cta .dot {
   background: var(--err);
+}
+
+.cta.quiet {
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  color: var(--ink);
 }
 
 .cta.stop .dot {
@@ -748,42 +643,6 @@ button:disabled {
 .srch input::placeholder {
   color: var(--mut);
   opacity: 0.7;
-}
-
-.tabs-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 10px 0 2px;
-}
-
-.tabs {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-}
-
-.tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 40px;
-  padding: 0 10px 0 8px;
-  font-weight: 500;
-  color: var(--mut);
-  white-space: nowrap;
-}
-
-.tab[aria-selected='true'] {
-  background: var(--hl);
-  color: var(--on-hl);
-  font-weight: 600;
-}
-
-@media (hover: hover) {
-  .tab[aria-selected='false']:hover {
-    color: var(--ink);
-  }
 }
 
 .list {
@@ -840,12 +699,6 @@ button:disabled {
   color: var(--on-hl);
 }
 
-.lrow-more {
-  flex: none;
-  color: var(--mut);
-  margin-top: 2px;
-}
-
 /* Linha com ícone à esquerda: o ícone diz o que é (projeto, gravação) no lugar do "> ". */
 .lrow.ic {
   gap: 0;
@@ -857,6 +710,15 @@ button:disabled {
   padding-top: 14px;
   color: var(--mut);
   pointer-events: none;
+}
+
+.lrow.ic.one {
+  align-items: center;
+}
+
+.lrow.ic.one .lead {
+  padding: 0;
+  display: grid;
 }
 
 .lrow.ic .ln .k::before {
@@ -875,8 +737,64 @@ button:disabled {
   font-size: 14px;
 }
 
+.foot {
+  margin-top: 28px;
+  font-size: 12.5px;
+  color: var(--mut);
+}
+
+.lrow-main.new .k {
+  color: var(--mut);
+}
+
+/* Primeira visita: o que o app faz, em três passos. */
+.welcome {
+  display: grid;
+  gap: 14px;
+  max-width: 460px;
+  margin-bottom: 14px;
+}
+
+.welcome h2 {
+  font: 600 30px/1.05 var(--serif);
+  letter-spacing: -0.02em;
+}
+
+.welcome ol {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.welcome li {
+  display: flex;
+  gap: 14px;
+}
+
+.welcome .n {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  background: var(--ink);
+  color: var(--scr);
+  font-weight: 600;
+}
+
+.welcome li p {
+  font-size: 14px;
+  color: var(--mut);
+}
+
+.welcome .br {
+  justify-self: start;
+}
+
 .empty h2 {
-  font: 600 30px/1 var(--serif);
+  font: 600 30px/1.05 var(--serif);
   letter-spacing: -0.02em;
   color: var(--ink);
 }
@@ -887,31 +805,7 @@ button:disabled {
   justify-items: center;
 }
 
-/* Número grande com rótulo, sem anel: tela larga sem nada aberto e projeto vazio. */
-.stat {
-  display: grid;
-  justify-items: center;
-  text-align: center;
-  margin: 0 auto 10px;
-}
-
 /* ------------------------------------------------------------ afinador */
-
-.selectors {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: -4px 0 6px;
-}
-
-.recl {
-  max-width: 460px;
-  margin: 4px auto;
-}
-
-.recl .k::before {
-  content: none;
-}
 
 .wheel-wrap {
   display: grid;
@@ -965,18 +859,12 @@ button:disabled {
   font-size: 44px;
 }
 
-.wcn,
 .readout {
   font-size: 14px;
   font-weight: 600;
   margin-top: 8px;
   padding: 0 8px;
   min-height: 1.6em;
-}
-
-.wcn {
-  color: var(--mut);
-  font-weight: 500;
 }
 
 /* A onda do microfone fica embaixo da nota, dentro do anel. */
@@ -1011,16 +899,184 @@ button:disabled {
   color: var(--on-err);
 }
 
+/* O que fazer com a nota de agora: a frase mais importante da tela depois da nota. */
 .status {
-  color: var(--mut);
-  font-size: 11.5px;
+  font-size: 15px;
+  font-weight: 500;
   text-align: center;
   min-height: 1.5em;
-  margin-top: 4px;
-  opacity: 0.8;
+  margin-top: 6px;
+}
+
+.mic-off {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  max-width: 34ch;
+  margin-top: 6px;
+  text-align: center;
+  font-size: 14px;
+}
+
+/* Painel do afinador: quatro células com nome e valor, tudo à vista. */
+.panel {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  max-width: 460px;
+  margin: 20px auto 0;
+  border: 1px dashed var(--rule);
+}
+
+.cell {
+  display: grid;
+  align-content: center;
+  gap: 1px;
+  min-height: 60px;
+  padding: 6px 12px;
+}
+
+.cell:nth-child(even) {
+  border-left: 1px dashed var(--rule);
+}
+
+.cell:nth-child(n + 3) {
+  border-top: 1px dashed var(--rule);
+}
+
+.cell-l {
+  font-size: 12px;
+  color: var(--mut);
+}
+
+.cell-v {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 24px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cell-v.step {
+  height: 24px;
+  margin: 0 -12px;
+}
+
+.cell-v.step button {
+  width: 44px;
+  height: 44px;
+  text-align: center;
+  font-size: 18px;
+}
+
+@media (hover: hover) {
+  button.cell:hover,
+  .cell-v.step button:hover {
+    background: color-mix(in srgb, var(--ink) 7%, transparent);
+  }
 }
 
 /* ------------------------------------------------------------ gravação aberta */
+
+/* O resultado: um número e a frase que o explica, lado a lado. */
+.result {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 0 12px;
+}
+
+.result .big {
+  flex: none;
+  padding: 0 6px;
+  margin-left: -6px;
+  font: 600 56px/1 var(--serif);
+  letter-spacing: -0.02em;
+}
+
+.result p {
+  font-weight: 500;
+}
+
+.result small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--mut);
+}
+
+.under {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+  color: var(--mut);
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* As amostras repetem o desenho dos gráficos (PitchChart e GuideChart). */
+.sw {
+  width: 16px;
+  height: 8px;
+  background: linear-gradient(transparent 3px, var(--ink) 3px 5px, transparent 5px);
+}
+
+.sw.good {
+  background: linear-gradient(transparent 3px, var(--ink) 3px 5px, transparent 5px), var(--hl);
+}
+
+.sw.off {
+  background: linear-gradient(transparent 3px, var(--err) 3px 5px, transparent 5px);
+}
+
+.sw.extra {
+  background: linear-gradient(transparent 3px, var(--mut) 3px 5px, transparent 5px);
+}
+
+.sw.ref {
+  background: var(--asc);
+}
+
+.sw.missed {
+  background: var(--err);
+  opacity: 0.45;
+}
+
+/* Ações do item aberto, escritas no fim da tela. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+}
+
+.side-col .actions {
+  margin-top: 18px;
+}
+
+.br.danger .t {
+  text-decoration: underline;
+  text-decoration-color: var(--err);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
 
 .take {
   margin: 0;
@@ -1050,59 +1106,13 @@ button:disabled {
 .pt {
   color: var(--mut);
   font-size: 13px;
-  text-align: right;
-  margin-top: 4px;
+  flex: none;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
 }
 
 .pt.on {
   color: var(--ink);
-}
-
-.stats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px 10px;
-  margin: 12px 0 6px;
-}
-
-.stat {
-  display: flex;
-  flex-direction: column-reverse;
-  justify-content: flex-end;
-}
-
-.stat.wide {
-  grid-column: 1 / -1;
-}
-
-.stat dd {
-  margin: 0;
-  font: 600 38px/1 var(--serif);
-  font-size: clamp(32px, 9cqw, 46px);
-  letter-spacing: -0.02em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.stat dd small {
-  font: 500 14px var(--mono);
-  margin-left: 2px;
-  letter-spacing: 0;
-}
-
-.stat dt {
-  margin-top: 6px;
-  font-size: 11.5px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--mut);
-  line-height: 1.35;
-}
-
-.stat .big {
-  padding: 0 4px;
-  margin-left: -4px;
 }
 
 .err-row {
@@ -1114,13 +1124,10 @@ button:disabled {
   content: none;
 }
 
-.err-row .k {
-  white-space: pre;
-}
-
-.hint-line {
-  margin-top: 14px;
-  font-size: 12px;
+/* O erro é a informação: quebra a linha em vez de cortar. */
+.err-row .ln .k {
+  white-space: normal;
+  line-height: 1.35;
 }
 
 @container (min-width: 900px) {
@@ -1133,13 +1140,8 @@ button:disabled {
   .gx .pitch-chart {
     height: clamp(260px, 46vh, 440px);
   }
-  .gx .stats {
-    grid-template-columns: 1fr 1fr;
-    gap: 18px;
+  .gx .side-col > .cap {
     margin-top: 0;
-  }
-  .gx .stat:first-child {
-    grid-column: 1 / -1;
   }
 }
 
@@ -1159,10 +1161,9 @@ button:disabled {
   margin-top: 6px;
 }
 
-.empty-panel {
-  display: grid;
+.next {
+  margin-bottom: 4px;
 }
-
 
 .progress-wrap {
   margin: 4px 0;
@@ -1197,6 +1198,11 @@ button:disabled {
   fill: var(--scr);
   stroke: var(--ink);
   stroke-width: 2;
+}
+
+/* O ponto é pequeno; o alvo do dedo, não. */
+.progress-chart .hit {
+  fill: transparent;
   cursor: pointer;
 }
 
@@ -1216,10 +1222,26 @@ button:disabled {
 @container (min-width: 720px) {
   .project-cols {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 40px;
+    grid-template-areas: 'progress takes' 'side takes';
+    grid-template-rows: auto 1fr;
+    gap: 6px 40px;
   }
-  .mobile-only {
-    display: none;
+  .project-cols.solo {
+    grid-template-columns: minmax(0, 560px);
+    grid-template-areas: 'progress' 'side';
+  }
+  .progress-panel {
+    grid-area: progress;
+  }
+  .take-list {
+    grid-area: takes;
+  }
+  .project-side {
+    grid-area: side;
+  }
+  .progress-panel > .cap,
+  .take-list > .cap {
+    margin-top: 0;
   }
 }
 
@@ -1234,19 +1256,22 @@ button:disabled {
   font: 15px/1.5 var(--mono);
 }
 
-.sheet {
-  margin: auto auto 0;
+/* Janela central de tablet e telas grandes. */
+.sheet.modal {
+  margin: auto;
   width: 100%;
   max-width: 560px;
-  max-height: 88vh;
-  box-shadow: 0 -1px 0 var(--rule);
+  max-height: min(88vh, calc(100vh - 8px));
+  box-shadow:
+    0 0 0 1px var(--rule),
+    0 20px 50px -24px #000;
 }
 
 .sheet::backdrop {
   background: color-mix(in srgb, #151515 22%, transparent);
 }
 
-.sheet[open] {
+.sheet.modal[open] {
   animation: up 0.22s ease-out;
 }
 
@@ -1257,28 +1282,95 @@ button:disabled {
   }
 }
 
-@media (min-width: 1024px) and (hover: hover) {
-  .sheet {
-    margin: auto;
-    box-shadow:
-      0 0 0 1px var(--rule),
-      0 20px 50px -24px #000;
-  }
+/* Folha do celular (pure-web-bottom-sheet): o <dialog> ocupa a tela, a folha é o filho. */
+.drawer {
+  background: transparent;
+}
+
+/* A biblioteca sobe em 0,5 s; aqui fica no passo do resto do app. */
+.sheet.drawer {
+  transition-duration: 0.25s;
+}
+
+.drawer bottom-sheet {
+  --sheet-background: var(--scr);
+  --sheet-border-radius: 0;
+  /* --kb: altura que o teclado cobre. dvh: o que se vê com a barra de endereço. */
+  --sheet-max-height: calc(100dvh - var(--kb, 0px) - 24px);
+  bottom: var(--kb, 0px);
+  max-width: 560px;
+  margin-inline: auto;
+}
+
+.drawer bottom-sheet::part(sheet) {
+  box-shadow: 0 -1px 0 var(--rule);
+  cursor: auto;
+}
+
+.drawer bottom-sheet::part(handle) {
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--rule);
+  opacity: 0.6;
+  margin: 12px auto 0;
+}
+
+.drawer bottom-sheet::part(content) {
+  padding: 0;
 }
 
 .sheet-body {
   display: grid;
   gap: 14px;
   padding: 10px max(20px, var(--safe-right)) calc(var(--safe-bottom) + 20px) max(20px, var(--safe-left));
-  max-height: 88vh;
-  overflow-y: auto;
-  scrollbar-width: none;
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
 }
 
-.sheet-body::-webkit-scrollbar {
-  display: none;
+.sheet.modal[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Barra de título de terminal: o que diz que isto é uma janela. */
+.win-bar {
+  order: -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-left: 20px;
+  background: var(--ink);
+  color: var(--scr);
+  font: 13px/1 var(--mono);
+  text-transform: lowercase;
+}
+
+.win-bar span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.win-bar button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  min-width: 44px;
+  min-height: 40px;
+  cursor: pointer;
+}
+
+.win-bar button:focus-visible {
+  outline: 2px solid var(--scr);
+  outline-offset: -4px;
+}
+
+.modal .sheet-body {
+  padding-top: 24px; /* sem puxador, o título precisa de folga própria */
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
 }
 
 .sheet-body > .cap {
@@ -1392,16 +1484,6 @@ button:disabled {
   white-space: nowrap;
 }
 
-.grabber {
-  justify-self: center;
-  width: 36px;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--rule);
-  opacity: 0.6;
-  margin: 2px 0 -2px;
-}
-
 .sheet h2 {
   font: 600 30px/1.05 var(--serif);
   letter-spacing: -0.02em;
@@ -1476,6 +1558,11 @@ button:disabled {
   flex: 1;
 }
 
+/* Na janela, o [x] da barra já cancela. */
+.sheet.modal .cancel {
+  display: none;
+}
+
 .stack {
   display: grid;
   gap: 14px;
@@ -1505,7 +1592,8 @@ button:disabled {
 }
 
 .field::placeholder {
-  color: var(--asc);
+  color: var(--mut);
+  opacity: 0.7;
 }
 
 .plain {
@@ -1530,34 +1618,13 @@ button:disabled {
   color: var(--mut);
 }
 
-.stepper {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.stepper output {
-  min-width: 72px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-}
-
-.round.small {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  background: color-mix(in srgb, var(--ink) 9%, transparent);
-  font-weight: 600;
-}
-
 .seg {
   display: flex;
   gap: 4px;
 }
 
 .seg button {
+  min-height: 44px;
   padding: 8px 6px;
   font-size: 14px;
   color: var(--mut);
@@ -1614,76 +1681,9 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
-.alerts {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 6px;
-}
-
-.alerts li {
-  display: flex;
-  align-items: baseline;
-  gap: 1ch;
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-  flex-wrap: wrap;
-}
-
-.alerts li strong {
-  background: var(--err);
-  color: var(--on-err);
-  padding: 0 0.6ch;
-}
-
-.alerts .link {
-  color: var(--mut);
-  text-decoration: underline dashed;
-  text-underline-offset: 3px;
-}
-
-.info-list {
-  margin: 0;
-  display: grid;
-}
-
-.info-list div {
-  display: flex;
-  align-items: baseline;
-  gap: 1ch;
-  line-height: 1.9;
-}
-
-.info-list dt::before {
-  content: '> ';
-  color: var(--mut);
-}
-
-.info-list dt::after {
-  content: '';
-}
-
-.info-list div::after {
-  content: none;
-}
-
-.info-list dd {
-  margin: 0 0 0 auto;
-  color: var(--mut);
-  font-variant-numeric: tabular-nums;
-}
-
 /* Sheet de referência: linhas de terminal no lugar de cartões. */
 .ref-list {
   display: grid;
-  max-height: 46vh;
-  overflow-y: auto;
-  scrollbar-width: none;
-}
-
-.ref-list::-webkit-scrollbar {
-  display: none;
 }
 
 .ref-row {
@@ -1708,6 +1708,8 @@ button:disabled {
 }
 
 .ref-text strong {
+  justify-self: start;
+  max-width: 100%;
   font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
@@ -1727,13 +1729,10 @@ button:disabled {
   }
 }
 
-.ref-back {
-  display: inline-flex;
+.ref-link {
+  display: flex;
   align-items: center;
-  gap: 8px;
-  justify-self: start;
-  min-height: 40px;
-  font-weight: 600;
+  gap: 12px;
 }
 
 .busy {
@@ -1776,6 +1775,13 @@ button:disabled {
   animation: fade 0.18s ease-out;
 }
 
+/* No computador o rodapé fica dentro da moldura, mais alto. */
+@media (min-width: 1024px) {
+  .toast {
+    bottom: 148px;
+  }
+}
+
 @keyframes fade {
   from {
     opacity: 0;
@@ -1784,6 +1790,10 @@ button:disabled {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .drawer {
+    transition: none !important;
+  }
+
   .sheet[open],
   .toast,
   .dot,
@@ -1793,12 +1803,198 @@ button:disabled {
   }
 }
 
-/* O botão de tocar a referência desce de linha em telas estreitas em vez de vazar. */
-.ref-panel .meta {
-  flex-wrap: wrap;
-  row-gap: 0;
+/* ------------------------------------------------------------ tamanhos de tela */
+
+/* Botão principal: largo no celular, sem virar uma faixa no computador. */
+.cta {
+  max-width: 640px;
 }
 
-.ref-panel .meta .br {
-  min-height: 40px;
+.rec-dock {
+  justify-content: center;
+}
+
+/* Monitor grande: a moldura para de crescer e fica no centro da página. */
+@media (min-width: 1024px) and (min-height: 560px) {
+  .crt {
+    max-width: 1760px;
+    max-height: 1120px;
+    margin: 0 auto;
+    position: relative;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+}
+
+/* Tablet em pé: conteúdo e botão na mesma coluna central. */
+@media (min-width: 700px) and (max-width: 1023px) and (min-height: 560px) {
+  .scroll,
+  .dock,
+  .mini {
+    --gut: max(30px, calc((100cqw - 640px) / 2));
+  }
+}
+
+/* Dobrável fechado e celular muito estreito. */
+@media (max-width: 340px) {
+  .nd {
+    font-size: 11px;
+  }
+  .cta {
+    padding: 0 8px;
+    letter-spacing: 0.02em;
+  }
+  .dock {
+    gap: 6px;
+  }
+  .ln .k {
+    white-space: normal;
+  }
+  .welcome,
+  .welcome ol {
+    gap: 10px;
+  }
+  .library > .hd {
+    margin-bottom: 10px;
+  }
+}
+
+/* Janela baixa (notebook pequeno, celular deitado): voltar e título na mesma linha. */
+@media (min-width: 500px) and (max-height: 640px) {
+  .bar {
+    float: left;
+    margin: 0 14px 0 0;
+  }
+  .bar .back {
+    max-width: 240px;
+  }
+  .bar + .hd {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 14px;
+    min-height: 44px;
+    margin: 0 0 8px;
+    padding-top: 6px;
+  }
+  .bar + .hd .ttl {
+    font-size: 30px;
+  }
+}
+
+/* Celular deitado: o que importa fica lado a lado, sem rolar. */
+@media (min-width: 500px) and (max-height: 500px) {
+  .scroll {
+    padding-top: calc(var(--safe-top) + 6px);
+    padding-bottom: 14px;
+    -webkit-mask-image: linear-gradient(#000 calc(100% - 12px), transparent);
+    mask-image: linear-gradient(#000 calc(100% - 12px), transparent);
+  }
+  .dock {
+    padding-top: 4px;
+    padding-bottom: calc(var(--safe-bottom) + 8px);
+    justify-content: center;
+  }
+  .cta {
+    min-height: 46px;
+  }
+
+  .library > .hd {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    margin: 0 0 8px;
+  }
+  .library > .hd .ttl {
+    font-size: 34px;
+  }
+  .welcome {
+    max-width: none;
+    gap: 8px;
+  }
+  .welcome h2 {
+    font-size: 22px;
+  }
+  .welcome ol {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .welcome li {
+    gap: 8px;
+  }
+  .welcome .n {
+    width: 22px;
+    height: 22px;
+  }
+  .welcome li p {
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  /* Afinador: a roda à esquerda; a régua, a frase e o painel à direita. */
+  .recorder {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto auto 1fr;
+    column-gap: 28px;
+    align-content: start;
+  }
+  .recorder .bar {
+    grid-area: 1 / 1;
+    margin: 0;
+  }
+  .recorder .hd {
+    grid-area: 1 / 2;
+  }
+  .recorder .wheel-wrap {
+    display: contents;
+  }
+  .recorder .wheel {
+    grid-area: 2 / 1 / 5 / 2;
+    width: calc(100vh - 134px);
+    width: calc(100svh - var(--safe-top) - var(--safe-bottom) - 134px);
+    margin: 0;
+  }
+  .recorder .nd {
+    grid-area: 2 / 2;
+  }
+  .recorder .status,
+  .recorder .mic-off {
+    grid-area: 3 / 2;
+    justify-self: center;
+    margin-top: 0;
+  }
+  .recorder .panel {
+    grid-area: 4 / 2;
+    align-self: start;
+    width: 100%;
+    margin-top: 8px;
+  }
+  .recorder .cell {
+    min-height: 48px;
+    padding: 3px 12px;
+  }
+
+  .result {
+    margin-bottom: 4px;
+  }
+  .result .big {
+    font-size: 34px;
+  }
+  .pitch-chart:not(.compact) {
+    height: clamp(96px, calc(100vh - 220px), 300px);
+    height: clamp(96px, calc(100svh - 220px), 300px);
+  }
+}
+
+@media (min-width: 640px) and (max-height: 500px) {
+  .gx {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 240px);
+    gap: 24px;
+    align-items: start;
+  }
+  .gx .side-col > .cap {
+    margin-top: 0;
+  }
 }

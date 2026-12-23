@@ -2,7 +2,7 @@
 // never audio, a take or project name, a note or anything the person typed.
 
 /** Where a project was started. Every Sonata project is built around a reference. */
-export type ProjectSource = 'loose_recording' | 'reference_sheet' | 'record_now';
+export type ProjectSource = 'loose_recording' | 'reference_sheet' | 'record_now' | 'example';
 
 export type ScreenName = 'library' | 'recorder' | 'recording' | 'project';
 

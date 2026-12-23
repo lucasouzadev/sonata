@@ -63,9 +63,13 @@
       const P = palette;
       ctx.font = `500 10px ${P.mono}`;
       ctx.textBaseline = 'middle';
-      for (let m = Math.ceil(r.lo); m <= r.hi; m += step) {
+      // Gráfico baixo: escreve só os nomes que cabem sem encostar um no outro.
+      const every = Math.ceil(11 / ((step * (h - 16)) / (r.hi - r.lo)));
+      let line = 0;
+      for (let m = Math.ceil(r.lo); m <= r.hi; m += step, line++) {
         ctx.fillStyle = P.asc;
         for (let gx = left; gx < w; gx += 6) ctx.fillRect(gx, Math.round(y(m)), 1.5, 1);
+        if (line % every) continue;
         ctx.fillStyle = P.mut;
         ctx.fillText(noteName(m), 0, y(m));
       }

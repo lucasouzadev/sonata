@@ -23,7 +23,7 @@
 
   const isIos = Capacitor.getPlatform() === 'ios';
 
-  function set(k: 'a4Hz' | 'emitIntervalMs' | 'ioBufferMs', v: number) {
+  function set(k: 'emitIntervalMs' | 'ioBufferMs', v: number) {
     prefs[k] = v;
     void applyPrefs();
   }
@@ -40,18 +40,10 @@
   }
 </script>
 
-<Sheet {open} {onclose} id="sheet-settings" label={t('testSettings')}>
-  <h2>{t('testSettings')}</h2>
+<Sheet {open} {onclose} id="sheet-settings" label={t('diagnostics')}>
+  <h2>{t('diagnostics')}</h2>
   {#if tuner.recording}<p class="hint">{t('lockedWhileRecording')}</p>{/if}
   <fieldset class="plain" disabled={tuner.recording}>
-    <div class="row">
-      <span>{t('a4')}</span>
-      <div class="stepper">
-        <button class="round small" aria-label={t('decrease')} onclick={() => set('a4Hz', Math.max(415, prefs.a4Hz - 1))}>−</button>
-        <output>{prefs.a4Hz} Hz</output>
-        <button class="round small" aria-label={t('increase')} onclick={() => set('a4Hz', Math.min(466, prefs.a4Hz + 1))}>+</button>
-      </div>
-    </div>
     <div class="row">
       <span>{t('window')}</span>
       <span class="muted">{t('windowAuto', { n: windowSize() })}</span>

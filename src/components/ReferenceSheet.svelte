@@ -1,11 +1,12 @@
 <script lang="ts">
   /**
    * Novo projeto / escolher referência. No celular é um sheet alto; em tela larga vira
-   * painel centralizado (o mesmo Sheet). Quatro caminhos: gravar agora, uma gravação
-   * solta, um arquivo do aparelho ou um link direto para um arquivo de áudio.
+   * painel centralizado (o mesmo Sheet). Os quatro caminhos ficam na mesma folha:
+   * gravar agora, um arquivo, um link direto ou uma gravação solta.
    */
+  import { tick } from 'svelte';
   import { app, createProject, importReference, projectById, setReference, sortedRecordings, toast } from '../lib/app.svelte';
-  import { duration, shortDate } from '../lib/format';
+  import { duration } from '../lib/format';
   import { t } from '../lib/i18n';
   import { decodeAndDetect, fetchLink, ImportError, readFile, type ImportedAudio } from '../lib/importAudio';
   import { prefs } from '../lib/tuner.svelte';
@@ -20,23 +21,22 @@
   const project = $derived(isNew ? undefined : projectById(target));
 
   let name = $state('');
-  let mode = $state<'menu' | 'library' | 'link'>('menu');
   let link = $state('');
   let busy = $state<string | null>(null);
   let error = $state<string | null>(null);
   let fileInput: HTMLInputElement;
+  let linkInput = $state<HTMLInputElement>();
 
   $effect(() => {
     if (target) {
       name = '';
-      mode = 'menu';
       link = '';
       busy = null;
       error = null;
     }
   });
 
-  const loose = $derived(mode === 'library' ? sortedRecordings('') : []);
+  const loose = $derived(target ? sortedRecordings('') : []);
 
   function close() {
     if (busy) return;
@@ -123,64 +123,55 @@
     if (f) void importAudio(() => readFile(f), t('analyzing'));
   }
 
-  function onlink(e: SubmitEvent) {
+  async function onlink(e: SubmitEvent) {
     e.preventDefault();
     const url = link;
-    void importAudio(() => fetchLink(url), t('downloading'));
+    await importAudio(() => fetchLink(url), t('downloading'));
+    // Deu errado: o campo volta com o foco, para corrigir sem reabrir o teclado.
+    if (error) {
+      await tick();
+      linkInput?.focus();
+    }
   }
 </script>
 
 <Sheet open={target !== null} label={isNew ? t('newProject') : t('chooseReference')} onclose={close}>
   <h2>{isNew ? t('newProject') : (project?.name ?? t('chooseReference'))}</h2>
   {#if isNew}
-    <input class="field" bind:value={name} maxlength="80" placeholder={t('projectName')} aria-label={t('projectName')} disabled={!!busy} />
+    <input class="field" bind:value={name} maxlength="80" enterkeyhint="done" onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} placeholder={t('projectName')} aria-label={t('projectName')} disabled={!!busy} />
   {/if}
   <p class="hint">{t('referenceHint')}</p>
 
+  {#if error}<p class="error-text" role="alert">{error}</p>{/if}
   {#if busy}
     <p class="busy" role="status"><span class="spinner" aria-hidden="true"></span>{busy}</p>
-  {:else if mode === 'library'}
-    <div class="ref-list">
-      <button class="ref-back" onclick={() => (mode = 'menu')}><Icon name="back" size={18} />{t('refLibrary')}</button>
-      {#if loose.length === 0}
-        <p class="hint">{t('noLoose')}</p>
-      {:else}
-        {#each loose as r (r.id)}
-          <button class="ref-row" onclick={() => useRecording(r.id, r.title)}>
-            <span class="ref-icon"><Icon name="wave" /></span>
-            <span class="ref-text"><strong>{r.title}</strong><small>{shortDate(r.createdAt)} · {duration(r.durationMs)}{r.stats?.topNote ? ` · ${r.stats.topNote}` : ''}</small></span>
-          </button>
-        {/each}
-      {/if}
-    </div>
-  {:else if mode === 'link'}
-    <form class="stack" novalidate onsubmit={onlink}>
-      <button type="button" class="ref-back" onclick={() => (mode = 'menu')}><Icon name="back" size={18} />{t('refLink')}</button>
-      <!-- svelte-ignore a11y_autofocus -->
-      <input class="field" type="url" inputmode="url" autocomplete="off" bind:value={link} oninput={() => (error = null)} placeholder={t('linkPlaceholder')} aria-label={t('refLink')} autofocus />
-      <button type="submit" class="pill primary" disabled={!link.trim()}>{t('download')}</button>
-    </form>
   {:else}
     <div class="ref-list">
       <button class="ref-row" onclick={() => onrecord(target ?? 'new', name)}>
         <span class="ref-icon"><Icon name="record" /></span>
         <span class="ref-text"><strong>{t('refRecord')}</strong><small>{t('refRecordSub')}</small></span>
       </button>
-      <button class="ref-row" onclick={() => (mode = 'library')}>
-        <span class="ref-icon"><Icon name="wave" /></span>
-        <span class="ref-text"><strong>{t('refLibrary')}</strong><small>{t('refLibrarySub')}</small></span>
-      </button>
       <button class="ref-row" onclick={() => fileInput.click()}>
         <span class="ref-icon"><Icon name="file" /></span>
         <span class="ref-text"><strong>{t('refFile')}</strong><small>{t('refFileSub')}</small></span>
       </button>
-      <button class="ref-row" onclick={() => (mode = 'link')}>
+      <form class="ref-link" novalidate onsubmit={onlink}>
         <span class="ref-icon"><Icon name="link" /></span>
-        <span class="ref-text"><strong>{t('refLink')}</strong><small>{t('refLinkSub')}</small></span>
-      </button>
+        <input bind:this={linkInput} class="field" type="url" inputmode="url" enterkeyhint="go" autocomplete="off" bind:value={link} oninput={() => (error = null)} placeholder={t('refLink')} aria-label={t('refLink')} />
+        {#if link.trim()}<button type="submit" class="br"><span class="t">{t('download').toLowerCase()}</span></button>{/if}
+      </form>
     </div>
+    {#if loose.length}
+      <h3 class="cap">{t('refLibrary')}</h3>
+      <div class="ref-list">
+        {#each loose as r (r.id)}
+          <button class="lrow-main ref-pick" onclick={() => useRecording(r.id, r.title)}>
+            <span class="ln"><span class="k">{r.title}</span><span class="d"></span><span class="v">{duration(r.durationMs)}</span></span>
+          </button>
+        {/each}
+      </div>
+    {/if}
   {/if}
-  {#if error}<p class="error-text" role="alert">{error}</p>{/if}
   <input bind:this={fileInput} type="file" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.opus,.flac,.caf,.aif,.aiff" hidden onchange={onfile} />
-  {#if !busy}<button class="pill ghost" onclick={close}>{t('cancel')}</button>{/if}
+  {#if !busy}<button class="pill ghost cancel" onclick={close}>{t('cancel')}</button>{/if}
 </Sheet>

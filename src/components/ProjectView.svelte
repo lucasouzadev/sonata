@@ -11,9 +11,9 @@
   import { t } from '../lib/i18n';
   import { library, type Project } from '../lib/library';
   import { scoreTone } from '../lib/theme.svelte';
+  import Actions from './Actions.svelte';
   import GuideChart from './GuideChart.svelte';
   import Icon from './Icon.svelte';
-  import Menu, { type MenuItem } from './Menu.svelte';
   import ProgressChart from './ProgressChart.svelte';
 
   let {
@@ -27,12 +27,9 @@
   const ref = $derived(referenceOf(project));
   const takes = $derived(takesOf(project.id));
   const scored = $derived(takes.filter((r) => r.analysis));
-  const last = $derived(scored.length ? scored[scored.length - 1].analysis!.score : null);
   const best = $derived(scored.length ? Math.max(...scored.map((r) => r.analysis!.score)) : null);
 
   let refNotes = $state.raw<Note[]>([]);
-  let menu = $state<{ anchor: HTMLElement; items: MenuItem[] } | null>(null);
-  let moreBtn: HTMLButtonElement;
 
   $effect(() => {
     const id = ref?.id;
@@ -76,6 +73,9 @@
   }
   onDestroy(() => audio?.pause());
 
+  /** Referência em que nada foi reconhecido: não há com o que comparar. */
+  const emptyRef = $derived(!!ref?.stats && !ref.stats.voiced);
+
   function openTake(id: string) {
     audio?.pause();
     app.openId = id;
@@ -86,115 +86,69 @@
     const tone = scoreTone(v);
     return tone === 'good' ? 'hl' : tone === 'off' ? 'er' : 'pl';
   }
-
-  function sourceLabel(): string {
-    if (!ref) return '';
-    return ref.source === 'link' ? t('srcLink') : ref.source === 'file' ? t('srcFile') : t('srcMic');
-  }
 </script>
 
 <main class="scroll project-main">
   <div class="bar">
     <button class="back round" onclick={onback} aria-label={t('backTo', { place: t('library') })}><Icon name="back" size={18} /><span class="t">{t('library')}</span></button>
-    <span class="grow"></span>
-    <button
-      id="btn-more"
-      class="ib"
-      bind:this={moreBtn}
-      aria-label={t('more')}
-      onclick={() =>
-        (menu = {
-          anchor: moreBtn,
-          items: [
-            { label: t('renameProjectAction'), icon: 'pencil', onselect: onrename },
-            { label: ref ? t('changeReference') : t('addReference'), icon: 'target', onselect: () => (app.referenceSheet = project.id) },
-            { label: t('deleteProject'), icon: 'trash', danger: true, onselect: ondelete },
-          ],
-        })}><Icon name="more" /></button
-    >
   </div>
   <header class="hd">
     <h1 class="ttl s">{project.name}</h1>
-    <p class="sub"><b>{t('projectLabel')}</b><span>{(takes.length === 1 ? t('takesCountOne') : takes.length ? t('takesCount', { n: takes.length }) : t('noTakes')).toLowerCase()}</span></p>
+    <p class="sub">{takes.length === 1 ? t('takesCountOne') : takes.length ? t('takesCount', { n: takes.length }) : t('projectLabel')}</p>
   </header>
 
-  <div class="project-cols">
+  <!-- Ordem de quem estuda: evoluí? qual take? contra o quê? -->
+  <div class="project-cols" class:solo={!takes.length}>
+    <section class="progress-panel" data-testid="progress">
+      {#if scored.length >= 2}
+        <h2 class="cap">{t('progress')}<span class="v">{t('bestShort', { n: best ?? 0 })}</span></h2>
+        <ProgressChart takes={scored} onopen={openTake} />
+      {:else}
+        <p class="next">{!ref ? t('noReferenceBody') : emptyRef ? t('noNotesRef') : takes.length ? t('progressOne') : t('progressEmpty')}</p>
+      {/if}
+    </section>
+
+    {#if takes.length}
+      <section class="take-list" aria-label={t('takesLabel')}>
+        <h2 class="cap">{t('takesLabel')}</h2>
+        {#each [...takes].reverse() as r (r.id)}
+          <button class="lrow-main take-row" onclick={() => openTake(r.id)}>
+            <span class="ln">
+              <span class="k">{r.title}</span><span class="d"></span>
+              <span class="v">{#if r.analysis}<span class="tag {scoreTag(r.analysis.score)}">{r.analysis.score}%</span>{:else}—{/if}</span>
+            </span>
+            <span class="meta">{shortDate(r.createdAt)}{r.analysis ? ` · ${t('notesRight', { hits: r.analysis.hits, total: r.analysis.total })}` : ''}</span>
+          </button>
+        {/each}
+      </section>
+    {/if}
+
     <div class="project-side">
       {#if ref}
         <section class="ref-panel" data-testid="reference">
-          <p class="cap">{t('chooseReference').toLowerCase()}</p>
-          <div class="ln"><span class="k">{ref.title}</span><span class="d"></span><span class="v">{duration(ref.durationMs)}</span></div>
-          <p class="meta">
-            <span>{sourceLabel().toLowerCase()}{refNotes.length ? ` · ${t('notesCount', { n: refNotes.length })}` : ''}</span>
-            <button class="br" onclick={toggleRef}><span class="t">{playing ? t('stopReference').toLowerCase() : t('playReference').toLowerCase()}</span></button>
-          </p>
+          <h2 class="cap">{t('referenceTitle')}</h2>
+          <div class="ln"><span class="k">{ref.title}</span><span class="d"></span><span class="v">{refNotes.length ? t('notesCount', { n: refNotes.length }) : duration(ref.durationMs)}</span></div>
           {#if refNotes.length}
             <div class="ref-preview"><GuideChart {refNotes} durationMs={ref.durationMs} compact /></div>
-          {:else}
-            <p class="sum">{t('noNotes')}</p>
           {/if}
-        </section>
-      {:else}
-        <section class="empty-panel">
-          <div class="stat">
-            <div class="wn small">0</div>
-            <p class="wcn">takes</p>
+          <div class="actions">
+            <button id="btn-listen" class="br" aria-pressed={playing} aria-label={playing ? t('stopReference') : t('playReference')} onclick={toggleRef}><span class="t">{playing ? t('stop').toLowerCase() : t('listen')}</span></button>
+            <button id="btn-change-ref" class="br" aria-label={t('changeReference')} onclick={() => (app.referenceSheet = project.id)}><span class="t">{t('change')}</span></button>
           </div>
-          <p class="cap">{t('noReference').toLowerCase()}</p>
-          <p class="sum">{t('noReferenceBody')}</p>
-          <button class="lrow-main" onclick={() => (app.referenceSheet = project.id)}>
-            <span class="ln"><span class="k">{t('addReference').toLowerCase()}</span><span class="d"></span><span class="v">&gt;</span></span>
-          </button>
         </section>
       {/if}
-
-      <section class="progress-panel" data-testid="progress">
-        <div class="rule" aria-hidden="true"></div>
-        <p class="cap">{t('progress').toLowerCase()}</p>
-        {#if scored.length >= 2}
-          <ProgressChart takes={scored} onopen={openTake} />
-          <dl class="stats">
-            <div class="stat"><dt>{t('lastLabel')}</dt><dd>{last}<small>%</small></dd></div>
-            <div class="stat"><dt>{t('bestLabel')}</dt><dd><span class="big hlb">{best}<small>%</small></span></dd></div>
-            <div class="stat"><dt>{t('takesLabel')}</dt><dd>{takes.length}</dd></div>
-          </dl>
-        {:else}
-          <p class="sum">{!ref ? t('progressNoRef') : scored.length === 1 ? t('progressOne') : t('progressEmpty')}</p>
-        {/if}
-      </section>
+      <h2 class="cap">{t('projectLabel')}</h2>
+      <Actions items={[{ label: t('renameAction'), onselect: onrename }, { label: t('deleteAction'), danger: true, onselect: ondelete }]} />
     </div>
-
-    <section class="take-list" aria-label={t('takesLabel')}>
-      {#if takes.length}
-        <div class="rule mobile-only" aria-hidden="true"></div>
-        <p class="cap">{t('takesLabel').toLowerCase()} <span class="tag ok">{takes.length}</span></p>
-      {/if}
-      {#each [...takes].reverse() as r (r.id)}
-        <button class="lrow-main take-row" onclick={() => openTake(r.id)}>
-          <span class="ln">
-            <span class="k">{r.title}</span><span class="d"></span>
-            <span class="v">{#if r.analysis}<span class="tag {scoreTag(r.analysis.score)}">{r.analysis.score}%</span>{:else}—{/if}</span>
-          </span>
-          <span class="meta">
-            {shortDate(r.createdAt)} · {duration(r.durationMs)}{r.analysis ? ` · ${t('hits').toLowerCase()} ${r.analysis.hits}/${r.analysis.total}` : ''}
-          </span>
-        </button>
-      {/each}
-    </section>
   </div>
 </main>
 
 <footer class="dock project-dock">
-  <button class="sq lt" aria-label={playing ? t('stopReference') : t('playReference')} title={playing ? t('stopReference') : t('playReference')} disabled={!ref} onclick={toggleRef}><Icon name={playing ? 'pause' : 'speaker'} size={22} /></button>
-  {#if ref}
+  {#if ref && !emptyRef}
     <button id="btn-take" class="cta" onclick={() => { audio?.pause(); onrecord(); }}>
       <span class="dot" aria-hidden="true"></span>{t('recordTake')}
     </button>
   {:else}
-    <button id="btn-take" class="cta" onclick={() => (app.referenceSheet = project.id)}><Icon name="target" size={20} />{t('addReference')}</button>
+    <button id="btn-take" class="cta" onclick={() => (app.referenceSheet = project.id)}>{ref ? t('changeReference') : t('addReference')}</button>
   {/if}
 </footer>
-
-{#if menu}
-  <Menu anchor={menu.anchor} items={menu.items} label={project.name} onclose={() => (menu = null)} />
-{/if}

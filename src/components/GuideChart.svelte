@@ -95,7 +95,8 @@
       const step = (h - 16) / (r.hi - r.lo);
       const y = (m: number) => 8 + step * (r.hi - m);
       if (!compact) {
-        const every = r.hi - r.lo > 14 ? 2 : 1;
+        // Só as notas cujos nomes cabem sem encostar um no outro.
+        const every = Math.max(r.hi - r.lo > 14 ? 2 : 1, Math.ceil(9.5 / step));
         ctx.font = `500 10px ${palette.mono}`;
         ctx.textBaseline = 'middle';
         for (let m = Math.ceil(r.lo); m <= r.hi; m += every) {

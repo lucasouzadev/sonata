@@ -2,7 +2,7 @@
 import { ALGO_VERSION, analyzeTake, summarize, type TakeAnalysis } from './analysis';
 import { bytes, dateTime } from './format';
 import { locale, t } from './i18n';
-import type { ImportedAudio } from './importAudio';
+import { decodeAndDetect, type ImportedAudio } from './importAudio';
 import { LibraryIndexError } from './native-index';
 import { library, newProjectId, newRecordingId, type Project, type Recording } from './library';
 import { computeStats, type PitchTrack } from './pitch';
@@ -29,6 +29,8 @@ export const app = $state({
   /** Projeto com o sheet de nova referência aberto ('new' = criar projeto). */
   referenceSheet: null as string | null,
   loaded: false,
+  /** Montando o projeto de exemplo (leva um instante: gera e analisa os sons). */
+  buildingExample: false,
   libraryError: '',
   openId: null as string | null,
   toast: null as { text: string; key: number } | null,
@@ -122,7 +124,7 @@ export async function saveEnded(e: Ended): Promise<Recording | null> {
       ? target.role === 'reference'
         ? t('referenceTitle')
         : t('takeTitle', { n: takesOf(target.projectId).length + 1 })
-      : t('defaultTitle', { date: dateTime(created) }),
+      : dateTime(created),
     createdAt: created,
     durationMs: Math.round(result.durationMs),
     sampleRate: result.sampleRate,
@@ -312,6 +314,56 @@ export async function importReference(projectId: string, audio: ImportedAudio, d
   await library.addFile(rec, audio.data, detected.track);
   app.recordings = [rec, ...app.recordings];
   await setReference(projectId, rec.id);
+}
+
+/**
+ * Projeto de exemplo, para conhecer o app sem microfone: uma escala certa e dois takes,
+ * o segundo melhor. Os sons são gerados aqui e passam pela mesma análise de uma gravação
+ * de verdade, então a nota mostrada é um resultado real do comparador.
+ */
+export async function createExample(): Promise<Project | null> {
+  if (app.buildingExample) return null;
+  app.buildingExample = true;
+  let p: Project | null = null;
+  try {
+    const { exampleReference, exampleTakes } = await import('./example');
+    const opts = { a4Hz: 440, windowSize: 2048 as const };
+    const refAudio = await exampleReference(t('exampleRef'));
+    const refNotes = await decodeAndDetect(refAudio, opts);
+    p = await createProject(t('exampleName'), 'example');
+    await importReference(p.id, refAudio, refNotes);
+    const takes = await exampleTakes();
+    for (let i = 0; i < takes.length; i++) {
+      const audio = takes[i];
+      const detected = await decodeAndDetect(audio, opts);
+      const rec: Recording = {
+        id: newRecordingId(),
+        title: t('takeTitle', { n: i + 1 }),
+        createdAt: new Date(Date.now() - (takes.length - i) * 60_000).toISOString(),
+        durationMs: detected.durationMs,
+        sampleRate: detected.sampleRate,
+        bytes: audio.data.length,
+        stats: computeStats(detected.track),
+        a4Hz: 440,
+        projectId: p.id,
+        role: 'take',
+        source: 'file',
+        fileExt: audio.ext,
+        mime: audio.mime,
+      };
+      await library.addFile(rec, audio.data, detected.track);
+      app.recordings = [rec, ...app.recordings];
+    }
+    await refreshAnalyses(p.id);
+    return p;
+  } catch (e) {
+    captureError('example_failed', e);
+    if (p) await deleteProject(p.id).catch(() => undefined);
+    toast(t('exampleFailed'));
+    return null;
+  } finally {
+    app.buildingExample = false;
+  }
 }
 
 // ---------------------------------------------------------------- análises
