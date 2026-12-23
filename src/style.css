@@ -1261,6 +1261,8 @@ button:disabled {
   width: 100%;
   max-width: 560px;
   max-height: min(88vh, calc(100vh - var(--kb, 0px) - 8px));
+  /* No Chrome do celular, vh conta a área atrás da barra de endereço; dvh é o que se vê. */
+  max-height: min(88dvh, calc(100dvh - var(--kb, 0px) - 8px));
   margin-bottom: var(--kb, 0px);
   box-shadow: 0 -1px 0 var(--rule);
 }
@@ -1294,6 +1296,8 @@ button:disabled {
   gap: 14px;
   padding: 10px max(20px, var(--safe-right)) calc(var(--safe-bottom) + 20px) max(20px, var(--safe-left));
   max-height: min(88vh, calc(100vh - var(--kb, 0px) - 8px));
+  /* No Chrome do celular, vh conta a área atrás da barra de endereço; dvh é o que se vê. */
+  max-height: min(88dvh, calc(100dvh - var(--kb, 0px) - 8px));
   overflow-y: auto;
   scrollbar-width: none;
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
