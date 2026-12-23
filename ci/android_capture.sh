@@ -163,6 +163,26 @@ above_keyboard() { # $1 = o que procurar, $2 = nome para o relatório
   else bad "$2 atrás do teclado (y=$y, teclado em $top)"; fi
 }
 
+# O título da folha precisa aparecer inteiro: folha mais alta que a área visível fica cortada no topo.
+title_visible() { # $1 = título da folha (nos dois idiomas)
+  local out
+  dump || { bad "título da folha: sem leitura da tela"; return; }
+  if out=$(python3 -I - "$OUT/ui.xml" "$1" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+want = [x.casefold() for x in sys.argv[2].split("|")]
+box = lambda n: list(map(int, re.findall(r"\d+", n.get("bounds", ""))))
+nodes = list(ET.parse(sys.argv[1]).iter("node"))
+web = [box(n)[1] for n in nodes if n.get("class") == "android.webkit.WebView"]
+titles = [box(n) for n in nodes if (n.get("text") or n.get("content-desc") or "").strip().casefold() in want]
+if not web or not titles:
+    print(f"não achei (web={web} títulos={titles})"); sys.exit(1)
+top, bottom = min(titles, key=lambda b: b[3] - b[1])[1::2]
+print(f"topo do título={top} altura={bottom - top} topo da página={min(web)}")
+sys.exit(0 if top > min(web) + 20 else 1)
+PY
+  ); then ok "título da folha inteiro ($out)"; else bad "título da folha cortado no topo ($out)"; fi
+}
+
 fresh() { adb shell am force-stop "$APP"; open_app >/dev/null; sleep 8; }
 
 fresh
@@ -174,6 +194,7 @@ if tap "New project|Novo projeto"; then
     shot 6-teclado-projeto
     above_keyboard "@1" "campo do nome"
     above_keyboard "@2" "campo do link"
+    title_visible "New project|Novo projeto"
     adb shell input keyevent 4; sleep 2
     if keyboard_open; then bad "voltar não fechou o teclado"; else ok "voltar fechou o teclado"; fi
   else bad "sem o campo do nome do projeto"; fi
