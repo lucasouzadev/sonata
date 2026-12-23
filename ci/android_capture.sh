@@ -44,6 +44,11 @@ tap() {
     sleep 2
     timeout 40 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || continue
     timeout 20 adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 || continue
+    # O lançador do emulador pode travar no meio do teste: fecha o aviso dele e lê de novo.
+    if grep -q "Pixel Launcher isn" "$OUT/ui.xml" && xy=$(find_xy "Close app") && [ -n "$xy" ]; then
+      # shellcheck disable=SC2086
+      echo "aviso: lançador travado, fechando"; adb shell input tap $xy; xy=""; continue
+    fi
     xy=$(find_xy "$1" 2>/dev/null) && [ -n "$xy" ] && break
   done
   if [ -z "$xy" ]; then find_xy "$1" || true; echo "não achei '$1' na tela (tentativa $try)"; logs "falha em $1"; return 1; fi
