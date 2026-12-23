@@ -79,6 +79,9 @@ sys.exit(1)
 PY
 }
 
+# O lançador do emulador às vezes trava na máquina do CI e o aviso "isn't responding" cobre o app.
+adb shell settings put global hide_error_dialogs 1 || true
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true
 adb install -r "$APK"
 adb shell pm grant "$APP" android.permission.RECORD_AUDIO || true
 adb logcat -c || true
