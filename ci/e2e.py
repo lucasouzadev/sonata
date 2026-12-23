@@ -18,10 +18,12 @@ falha. Capturas e o resumo ficam na pasta de saída.
 
   5. tamanhos: as mesmas telas do dobrável de 280 px ao monitor ultralargo, em pé
      e deitado: nada sai da tela e o que importa aparece sem rolar;
-  6. guardar: navegador que recusa Blob e áudio guardado no formato antigo.
+  6. guardar: navegador que recusa Blob e áudio guardado no formato antigo;
+  7. folhas: teclado do celular (simulado), Enter, voltar e gestos em cada folha;
+  8. varredura: toda tela e folha com nome, alvo de toque e sem texto quebrado.
 
 Uso: python3 ci/e2e.py <pasta de saída> [partes]
-Partes: afinador, referencia, importar, clareza, guardar, tamanhos (separadas por vírgula; padrão: todas).
+Partes: afinador, referencia, importar, clareza, guardar, tamanhos, folhas, varredura (separadas por vírgula; padrão: todas).
 Variáveis: CHROME_PATH (padrão /usr/bin/google-chrome), PORT (padrão 4174).
 """
 
@@ -471,7 +473,7 @@ def part_reference(p) -> None:
 
     @step(P, "Ponto da linha de progresso abre o take")
     def _():
-        page.locator(".progress-chart .dot").first.dispatch_event("click")
+        page.locator(".progress-chart .hit").first.dispatch_event("click")
         page.wait_for_selector("[data-testid=hits]", timeout=8000)
         heading = title(page)
         back(page)
@@ -981,9 +983,312 @@ def part_sizes(p) -> None:
     browser.close()
 
 
+# Teclado do celular: o navegador encolhe só a área visível (visualViewport); finge isso.
+KEYBOARD = """(h) => {
+  const vv = window.visualViewport;
+  if (h) Object.defineProperty(vv, 'height', { get: () => h, configurable: true });
+  else delete vv.height;
+  vv.dispatchEvent(new Event('resize'));
+}"""
+
+SWIPE_DOWN = """() => {
+  const el = document.querySelector('dialog[open] .grabber');
+  const t = (y) => new Touch({ identifier: 1, target: el, clientX: 100, clientY: y });
+  el.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [t(300)], changedTouches: [t(300)] }));
+  el.dispatchEvent(new TouchEvent('touchend', { bubbles: true, touches: [], changedTouches: [t(460)] }));
+}"""
+
+# Cada controle da folha aberta precisa caber na tela depois de rolar até ele.
+SHEET_FITS = """() => {
+  const bad = [];
+  const d = document.querySelector('dialog[open]');
+  for (const e of d.querySelectorAll('button, input:not([hidden])')) {
+    e.scrollIntoView({ block: 'nearest' });
+    const r = e.getBoundingClientRect();
+    if (r.top < -1 || r.bottom > innerHeight + 1 || r.left < -1 || r.right > innerWidth + 1)
+      bad.push((e.id || e.innerText || e.getAttribute('aria-label') || '').trim().slice(0, 20));
+  }
+  return bad;
+}"""
+
+
+def mobile_page(p, size=(360, 640), mic=None, locale="pt-BR", scheme="light"):
+    browser = p.chromium.launch(
+        executable_path=CHROME,
+        args=["--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"]
+        + (["--use-fake-ui-for-media-stream", f"--use-file-for-fake-audio-capture={mic}"] if mic else []),
+    )
+    ctx = browser.new_context(locale=locale, color_scheme=scheme, viewport={"width": size[0], "height": size[1]}, has_touch=True, is_mobile=True)
+    page = ctx.new_page()
+    page.on("pageerror", lambda e: page_errors.append(f"folhas: {e}"))
+    page.set_default_timeout(8000)
+    page.goto(BASE)
+    page.wait_for_selector("#btn-quick")
+    return browser, page
+
+
+def with_data(page) -> None:
+    """Um projeto de exemplo e uma gravação solta."""
+    page.click("#btn-quick")
+    record(page, 3)
+    page.wait_for_selector("[data-testid=actions]")
+    page.goto(BASE)
+    page.wait_for_selector("#btn-new-project")
+
+
+def open_count(page) -> int:
+    page.wait_for_timeout(400)
+    return page.locator("dialog[open]").count()
+
+
+def part_sheets(p) -> None:
+    global current_page
+    P = "Folhas, teclado e voltar"
+    browser, page = mobile_page(p, mic=A3_WAV)
+    current_page = page
+
+    def home() -> None:
+        page.goto(BASE)
+        page.wait_for_selector("#btn-new-project")
+
+    def open_rename() -> None:
+        home()
+        page.locator("[data-testid=library-grid] .lrow-main").first.click()
+        page.get_by_role("button", name="renomear").click()
+        page.wait_for_selector("dialog[open] input")
+
+    @step(P, "Voltar do celular fecha a folha Novo projeto sem sair do app")
+    def _():
+        page.click("#btn-new-project")
+        page.go_back()
+        check(open_count(page) == 0, "a folha continuou aberta")
+        check(page.url == BASE and page.locator("#btn-new-project").is_visible(), f"saiu do app: {page.url}")
+
+    @step(P, "Link inválido: o erro aparece e o campo continua com o foco")
+    def _():
+        home()
+        page.click("#btn-new-project")
+        page.fill("dialog input[type=url]", "abc")
+        page.keyboard.press("Enter")
+        page.wait_for_selector("dialog [role=alert]")
+        page.wait_for_timeout(300)
+        check(page.evaluate("document.activeElement.type") == "url", "o teclado fecharia: campo sem foco")
+        check(page.input_value("dialog input[type=url]") == "abc", "o texto sumiu")
+
+    @step(P, "Teclado aberto: nome e link do projeto ficam acima dele")
+    def _():
+        home()
+        page.click("#btn-new-project")
+        page.wait_for_timeout(300)
+        for sel in ["dialog input[aria-label='Nome do projeto']", "dialog input[type=url]"]:
+            page.focus(sel)
+            page.evaluate(KEYBOARD, 340)
+            page.wait_for_timeout(300)
+            b = page.locator(sel).bounding_box()
+            check(b["y"] >= 0 and b["y"] + b["height"] <= 340, f"atrás do teclado: {sel} em y={b['y'] + b['height']:.0f}")
+        snap(page, "50-teclado-projeto")
+        page.evaluate(KEYBOARD, 0)
+
+    @step(P, "Gravação solta: feita para os próximos passos")
+    def _():
+        home()
+        with_data(page)
+
+    @step(P, "Teclado aberto: renomear mostra o campo, Cancelar e Salvar")
+    def _():
+        open_rename()
+        page.evaluate(KEYBOARD, 340)
+        page.wait_for_timeout(300)
+        snap(page, "51-teclado-renomear")
+        for sel in ["dialog input", "dialog button[type=submit]", "dialog .buttons button >> nth=0"]:
+            b = page.locator(sel).first.bounding_box()
+            check(b["y"] + b["height"] <= 340, f"atrás do teclado: {sel}")
+        page.evaluate(KEYBOARD, 0)
+
+    @step(P, "Todo campo diz ao teclado o que o Enter faz, com letra de 16px")
+    def _():
+        open_rename()
+        hints = page.evaluate("[...document.querySelectorAll('dialog[open] input')].map((i) => [i.enterKeyHint, parseFloat(getComputedStyle(i).fontSize)])")
+        home()
+        page.click("#btn-new-project")
+        hints += page.evaluate("[...document.querySelectorAll('dialog[open] input:not([hidden])')].map((i) => [i.enterKeyHint, parseFloat(getComputedStyle(i).fontSize)])")
+        check(len(hints) == 3 and all(h and s >= 16 for h, s in hints), f"campos: {hints}")
+
+    @step(P, "Enter salva o novo nome e fecha a folha")
+    def _():
+        open_rename()
+        page.fill("dialog input", "Meu Lá")
+        page.keyboard.press("Enter")
+        check(open_count(page) == 0, "a folha continuou aberta")
+        page.wait_for_selector("h1:has-text('Meu Lá')", timeout=5000)
+
+    @step(P, "Voltar fecha renomear e apagar sem trocar de tela")
+    def _():
+        for name in ["renomear", "apagar"]:
+            home()
+            page.locator("[data-testid=library-grid] .lrow-main").first.click()
+            page.get_by_role("button", name=name).click()
+            page.wait_for_selector("dialog[open]")
+            page.go_back()
+            check(open_count(page) == 0, f"{name}: folha aberta")
+            check(page.locator("[data-testid=actions]").is_visible(), f"{name}: saiu da gravação")
+
+    @step(P, "Folha de ordenar: voltar, arrastar para baixo, Esc e toque fora fecham")
+    def _():
+        closers = {
+            "voltar": lambda: page.go_back(),
+            "arrastar": lambda: page.evaluate(SWIPE_DOWN),
+            "Esc": lambda: page.keyboard.press("Escape"),
+            "toque fora": lambda: page.touchscreen.tap(180, 40),
+        }
+        home()
+        bad = []
+        for name, close in closers.items():
+            page.click("#btn-sort")
+            page.wait_for_selector("dialog[open]")
+            page.wait_for_timeout(300)
+            close()
+            if open_count(page) or page.url != BASE:
+                bad.append(name)
+                home()
+        check(not bad, f"não fecharam: {bad}")
+
+    @step(P, "Espaço e letras digitados numa folha não disparam gravação")
+    def _():
+        home()
+        page.click("#btn-new-project")
+        page.fill("dialog input[aria-label='Nome do projeto']", "")
+        page.keyboard.type("valsa em do ")
+        check(page.input_value("dialog input[aria-label='Nome do projeto']") == "valsa em do ", "texto engolido")
+        check(open_count(page) == 1 and page.locator("#btn-record").count() == 0, "o atalho disparou")
+
+    @step(P, "Em 320×568 e deitado (568×320) todo botão de cada folha é alcançável")
+    def _():
+        bad = []
+        for w, h in [(320, 568), (568, 320)]:
+            page.set_viewport_size({"width": w, "height": h})
+            for label, opener in [("novo", lambda: page.click("#btn-new-project")), ("ordenar", lambda: page.click("#btn-sort"))]:
+                home()
+                opener()
+                page.wait_for_timeout(400)
+                bad += [f"{w}x{h} {label}: {b}" for b in page.evaluate(SHEET_FITS)]
+                snap(page, f"52-{label}-{w}x{h}")
+            open_rename()
+            page.wait_for_timeout(400)
+            bad += [f"{w}x{h} renomear: {b}" for b in page.evaluate(SHEET_FITS)]
+        page.set_viewport_size({"width": 360, "height": 640})
+        check(not bad, "; ".join(bad))
+
+    browser.close()
+
+
+# Regras de toda tela e folha: nome para leitor de tela, alvo de toque e campo sem zoom.
+BASICS = """() => {
+  const bad = [];
+  const root = document.querySelector('dialog[open]') || document;
+  const seen = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
+  const ids = new Set();
+  for (const e of root.querySelectorAll('button, input, a[href], [role=button]')) {
+    if (!seen(e)) continue;
+    const name = (e.getAttribute('aria-label') || e.innerText || e.placeholder || '').trim();
+    const r = e.getBoundingClientRect();
+    if (!name) bad.push('sem nome: ' + (e.id || e.className));
+    if (r.height < 40 || r.width < 32) bad.push(`alvo ${Math.round(r.width)}x${Math.round(r.height)}: ${name.slice(0, 20)}`);
+    if (e.tagName === 'INPUT' && parseFloat(getComputedStyle(e).fontSize) < 16) bad.push('campo dá zoom: ' + name);
+  }
+  for (const e of document.querySelectorAll('[id]')) { if (ids.has(e.id)) bad.push('id repetido: ' + e.id); ids.add(e.id); }
+  if (document.documentElement.scrollWidth > innerWidth) bad.push('rolagem lateral');
+  // Frase cortada com "…" ou dica que não cabe no campo.
+  for (const e of root.querySelectorAll('.meta span, .ref-text small, .lat span, .hint'))
+    if (seen(e) && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow !== 'visible') bad.push('cortado: ' + e.innerText.slice(0, 30));
+  for (const e of root.querySelectorAll('.meta'))
+    if (seen(e) && e.scrollWidth > e.clientWidth + 1) bad.push('cortado: ' + e.innerText.slice(0, 30));
+  const pen = document.createElement('canvas').getContext('2d');
+  for (const e of root.querySelectorAll('input[placeholder]')) {
+    pen.font = getComputedStyle(e).font;
+    if (seen(e) && pen.measureText(e.placeholder).width > e.clientWidth) bad.push('dica cortada: ' + e.placeholder);
+  }
+  if (document.documentElement.lang.startsWith('en') && /[ãõçê]|\bdesenhado\b|\bPonte\b/.test(root === document ? document.body.innerText : root.innerText)) bad.push('português na tela em inglês');
+  if (/\\bundefined\\b|\\bNaN\\b|\\[object /.test(document.body.innerText)) bad.push('texto quebrado');
+  return bad;
+}"""
+
+
+def part_sweep(p) -> None:
+    sweep(p, "Varredura (português, claro, 360 px)", "pt-BR", "light", (360, 640), "60", ("renomear", "apagar"))
+    sweep(p, "Varredura (inglês, escuro, 320 px)", "en-US", "dark", (320, 640), "61", ("rename", "delete"))
+
+
+def sweep(p, P: str, locale: str, scheme: str, size, prefix: str, words) -> None:
+    global current_page
+    rename, delete = words
+    browser, page = mobile_page(p, size=size, mic=A3_WAV, locale=locale, scheme=scheme)
+    current_page = page
+
+    def look(name: str) -> None:
+        page.wait_for_timeout(400)
+        snap(page, f"{prefix}-{name}")
+        bad = page.evaluate(BASICS)
+        check(not bad, "; ".join(bad))
+
+    def screen(name: str, go) -> None:
+        @step(P, name)
+        def _():
+            go()
+            look(name.replace(" ", "-"))
+
+    def close() -> None:
+        # Sem folha aberta o Esc voltaria uma tela.
+        if page.locator("dialog[open]").count():
+            page.keyboard.press("Escape")
+            page.wait_for_timeout(300)
+
+    def home() -> None:
+        page.goto(BASE)
+        page.wait_for_selector("#btn-quick")
+
+    screen("primeira visita", lambda: None)
+    screen("folha novo projeto", lambda: page.click("#btn-new-project"))
+    screen("afinador", lambda: (close(), page.click("#btn-quick"), page.wait_for_selector("#quick[data-live=true]", timeout=20000)))
+    for i, name in enumerate(["tom", "escala", "instrumento"]):
+        screen(f"folha {name}", lambda i=i: (close(), page.locator(".pill-select").nth(i).click()))
+    screen("gravando", lambda: (close(), page.click("#btn-record"), page.wait_for_selector("#btn-record.stop")))
+    screen("gravação", lambda: (page.wait_for_timeout(2500), page.click("#btn-record"), page.wait_for_selector("[data-testid=actions]")))
+    screen("folha renomear", lambda: page.get_by_role("button", name=rename).click())
+    screen("folha apagar", lambda: (close(), page.get_by_role("button", name=delete).click()))
+    screen("exemplo aberto", lambda: (close(), home(), with_example(page, delete)))
+    screen("folha trocar referência", lambda: page.click("#btn-change-ref"))
+    screen("folha renomear projeto", lambda: (close(), page.locator("[data-testid=actions] button").nth(0).click()))
+    screen("folha apagar projeto", lambda: (close(), page.locator("[data-testid=actions] button.danger").click()))
+    screen("take", lambda: (close(), page.locator(".take-row").first.click(), page.wait_for_selector("[data-testid=score]")))
+    screen("biblioteca com itens", home)
+    screen("folha ordenar", lambda: page.click("#btn-sort"))
+    screen("busca sem resultado", lambda: (close(), page.fill("#lib-q", "zzzz")))
+    screen("diagnóstico", lambda: (page.goto(BASE + "?diagnostico"), page.click("#btn-quick"), page.click("#btn-settings")))
+    browser.close()
+
+
+def with_example(page, delete: str) -> None:
+    """Sem projetos o exemplo está na primeira visita; com uma gravação, apaga-a antes."""
+    page.locator("[data-testid=library-grid] .lrow-main").first.click()
+    page.get_by_role("button", name=delete).click()
+    page.locator("dialog .danger").click()
+    page.wait_for_selector("#btn-example")
+    page.click("#btn-example")
+    page.wait_for_selector(".take-row", timeout=25000)
+    # uma gravação solta para a lista e a ordenação
+    page.goto(BASE)
+    page.click("#btn-quick")
+    record(page, 2)
+    page.wait_for_selector("[data-testid=actions]")
+    page.goto(BASE)
+    page.locator("[data-testid=project-grid] .lrow-main").first.click()
+    page.wait_for_selector(".take-row")
+
+
 # ------------------------------------------------------------------ roda
 
-PARTS = {"afinador": part_tuner, "referencia": part_reference, "importar": part_import, "clareza": part_clarity, "guardar": part_storage, "tamanhos": part_sizes}
+PARTS = {"afinador": part_tuner, "referencia": part_reference, "importar": part_import, "clareza": part_clarity, "guardar": part_storage, "tamanhos": part_sizes, "folhas": part_sheets, "varredura": part_sweep}
 chosen = [PARTS[n] for n in (sys.argv[2].split(",") if len(sys.argv) > 2 else PARTS)]
 
 server = subprocess.Popen(

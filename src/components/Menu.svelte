@@ -25,6 +25,7 @@
 
   let dlg: HTMLDialogElement;
   let style = $state('');
+  let y0 = 0;
   const wide = typeof matchMedia !== 'undefined' && matchMedia('(min-width: 1024px) and (hover: hover)').matches;
 
   $effect(() => {
@@ -65,6 +66,11 @@
   {style}
   aria-label={label}
   {onkeydown}
+  ontouchstart={(e) => (y0 = e.touches[0].clientY)}
+  ontouchend={(e) => {
+    // Arrastar a folha para baixo fecha, como nas outras; com a lista rolada, só rola.
+    if (!wide && e.changedTouches[0].clientY - y0 > 80 && (dlg.firstElementChild?.scrollTop ?? 0) <= 0) onclose();
+  }}
   oncancel={(e) => {
     e.preventDefault();
     onclose();

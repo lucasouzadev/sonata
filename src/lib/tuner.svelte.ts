@@ -11,7 +11,7 @@ import { SonataAudio, unlockWebAudio } from 'sonata-audio';
 import type { PitchEvent, RecordingResult, TunerInfo } from 'sonata-audio';
 
 import { RateMeter, Series } from '../stats';
-import { t } from './i18n';
+import { t, lang } from './i18n';
 import { captureError } from './observability/sentry';
 import { newRecordingId } from './library';
 import { INSTRUMENTS, tuneClass } from './music';
@@ -322,7 +322,8 @@ export function noteLabel(midi: number): string {
 // ---------------------------------------------------------------- latência
 
 export function fmt(v: number | null, digits = 1): string {
-  return v === null ? '–' : v.toFixed(digits).replace('.', ',');
+  if (v === null) return '–';
+  return lang === 'pt' ? v.toFixed(digits).replace('.', ',') : v.toFixed(digits);
 }
 
 export function latencyRows(): { label: string; p50: number | null; p95: number | null; cls?: string }[] {
@@ -330,13 +331,13 @@ export function latencyRows(): { label: string; p50: number | null; p95: number 
   const halfWindow = info ? (info.windowSize / info.sampleRate) * 500 : null;
   const platform = info?.platform ?? Capacitor.getPlatform();
   return [
-    { label: 'Metade da janela de análise', p50: halfWindow, p95: halfWindow },
-    { label: platform === 'android' ? 'Microfone → evento (nativo)' : 'Áudio → evento (nativo)', p50: S.age.percentile(50), p95: S.age.percentile(95) },
-    { label: 'só a detecção', p50: S.proc.percentile(50), p95: S.proc.percentile(95), cls: 'sub' },
-    { label: 'Ponte nativo → JS', p50: S.bridge.percentile(50), p95: S.bridge.percentile(95) },
-    { label: 'JS → desenhado', p50: S.draw.percentile(50), p95: S.draw.percentile(95) },
-    { label: 'Até a tela (1 quadro)', p50: frameIntervalAvg, p95: frameIntervalAvg },
-    { label: 'Total estimado', p50: S.total.percentile(50), p95: S.total.percentile(95), cls: 'total' },
+    { label: t('latHalfWindow'), p50: halfWindow, p95: halfWindow },
+    { label: t(platform === 'android' ? 'latMicEvent' : 'latAudioEvent'), p50: S.age.percentile(50), p95: S.age.percentile(95) },
+    { label: t('latDetection'), p50: S.proc.percentile(50), p95: S.proc.percentile(95), cls: 'sub' },
+    { label: t('latBridge'), p50: S.bridge.percentile(50), p95: S.bridge.percentile(95) },
+    { label: t('latDraw'), p50: S.draw.percentile(50), p95: S.draw.percentile(95) },
+    { label: t('latScreen'), p50: frameIntervalAvg, p95: frameIntervalAvg },
+    { label: t('latTotal'), p50: S.total.percentile(50), p95: S.total.percentile(95), cls: 'total' },
   ];
 }
 
@@ -346,12 +347,12 @@ export function latencyNotes(): string[] {
   const notes: string[] = [];
   if (info) {
     notes.push(
-      `${platform} · ${info.sampleRate} Hz · janela ${info.windowSize} · evento a cada ${info.emitSamples} amostras · buffer ${info.bufferFrames ?? '?'} amostras · fonte ${info.source}`,
+      t('latInfo', { platform, rate: info.sampleRate, window: info.windowSize, emit: info.emitSamples, buffer: info.bufferFrames ?? '?', source: info.source }),
     );
   }
-  notes.push(`${events.rate} eventos/s · ${frames.rate} fps · ${S.total.count} medidas`);
-  if (platform === 'ios' && info?.hwInputLatencyMs != null) notes.push(`Latência de entrada informada pelo iOS: ${fmt(info.hwInputLatencyMs)} ms.`);
-  if (platform === 'web') notes.push('Na web a idade do áudio é aproximada e não inclui o microfone.');
+  notes.push(t('latRate', { events: events.rate, fps: frames.rate, n: S.total.count }));
+  if (platform === 'ios' && info?.hwInputLatencyMs != null) notes.push(t('latIos', { ms: fmt(info.hwInputLatencyMs) }));
+  if (platform === 'web') notes.push(t('latWeb'));
   return notes;
 }
 

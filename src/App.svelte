@@ -23,11 +23,13 @@
     toast,
   } from './lib/app.svelte';
   import { t } from './lib/i18n';
+  import { initKeyboard } from './lib/keyboard';
   import { initTheme } from './lib/theme.svelte';
   import { initTuner, setTunerHooks, startTuner, stopRecording, stopTuner, tuner } from './lib/tuner.svelte';
   import { track, trackScreen } from './lib/observability/analytics';
 
   initTheme();
+  $effect(() => initKeyboard());
   initTuner();
 
   /** Tela larga: biblioteca fixa à esquerda e a tela ativa à direita, como no protótipo. */
@@ -139,16 +141,18 @@
 
   /**
    * O voltar do navegador (e do Android) faz o mesmo que o voltar da tela. Fora da
-   * biblioteca existe sempre uma entrada a mais no histórico: voltar gasta essa entrada,
-   * a tela recua um passo e, se ainda não chegou na biblioteca, a entrada é reposta.
+   * biblioteca, ou com uma folha aberta, existe sempre uma entrada a mais no histórico:
+   * voltar gasta essa entrada, fecha a folha ou recua um passo e, se ainda houver para
+   * onde voltar, a entrada é reposta.
    */
   let guarded = false;
   let ownBack = false;
   function syncHistory() {
-    if (app.screen !== 'library' && !guarded) {
+    const deep = app.screen !== 'library' || document.querySelector('dialog[open]') !== null;
+    if (deep && !guarded) {
       history.pushState({ sonata: true }, '');
       guarded = true;
-    } else if (app.screen === 'library' && guarded) {
+    } else if (!deep && guarded) {
       guarded = false;
       ownBack = true;
       history.back();
@@ -157,6 +161,12 @@
   $effect(() => {
     void app.screen;
     syncHistory();
+  });
+  // As folhas abrem e fecham em vários componentes: o que conta é haver um <dialog> aberto.
+  $effect(() => {
+    const dialogs = new MutationObserver(syncHistory);
+    dialogs.observe(document.body, { subtree: true, childList: true, attributeFilter: ['open'] });
+    return () => dialogs.disconnect();
   });
   async function onpopstate() {
     if (ownBack) {
@@ -267,7 +277,7 @@
     }}
   >
     <!-- svelte-ignore a11y_autofocus -->
-    <input class="field" bind:value={renameValue} maxlength="80" autofocus aria-label={t('rename')} />
+    <input class="field" bind:value={renameValue} maxlength="80" autofocus enterkeyhint="done" aria-label={t('rename')} />
     <div class="buttons">
       <button type="button" class="pill" onclick={() => (app.renaming = null)}>{t('cancel')}</button>
       <button type="submit" class="pill primary">{t('save')}</button>
@@ -305,7 +315,7 @@
     }}
   >
     <!-- svelte-ignore a11y_autofocus -->
-    <input class="field" bind:value={projectName} maxlength="80" autofocus aria-label={t('projectName')} />
+    <input class="field" bind:value={projectName} maxlength="80" autofocus enterkeyhint="done" aria-label={t('projectName')} />
     <div class="buttons">
       <button type="button" class="pill" onclick={() => (renamingProject = null)}>{t('cancel')}</button>
       <button type="submit" class="pill primary">{t('save')}</button>

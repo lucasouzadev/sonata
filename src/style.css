@@ -545,6 +545,11 @@ button:disabled {
   white-space: nowrap;
 }
 
+/* A frase que explica o que é um projeto quebra a linha em vez de sumir com "…". */
+.new .meta > :first-child {
+  white-space: normal;
+}
+
 .meta .tag,
 .meta .br {
   margin-left: auto;
@@ -1193,6 +1198,11 @@ button:disabled {
   fill: var(--scr);
   stroke: var(--ink);
   stroke-width: 2;
+}
+
+/* O ponto é pequeno; o alvo do dedo, não. */
+.progress-chart .hit {
+  fill: transparent;
   cursor: pointer;
 }
 
@@ -1250,7 +1260,8 @@ button:disabled {
   margin: auto auto 0;
   width: 100%;
   max-width: 560px;
-  max-height: 88vh;
+  max-height: min(88vh, calc(100vh - var(--kb, 0px) - 8px));
+  margin-bottom: var(--kb, 0px);
   box-shadow: 0 -1px 0 var(--rule);
 }
 
@@ -1282,7 +1293,7 @@ button:disabled {
   display: grid;
   gap: 14px;
   padding: 10px max(20px, var(--safe-right)) calc(var(--safe-bottom) + 20px) max(20px, var(--safe-left));
-  max-height: 88vh;
+  max-height: min(88vh, calc(100vh - var(--kb, 0px) - 8px));
   overflow-y: auto;
   scrollbar-width: none;
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
@@ -1549,6 +1560,7 @@ button:disabled {
 }
 
 .seg button {
+  min-height: 44px;
   padding: 8px 6px;
   font-size: 14px;
   color: var(--mut);

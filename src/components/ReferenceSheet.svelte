@@ -4,6 +4,7 @@
    * painel centralizado (o mesmo Sheet). Os quatro caminhos ficam na mesma folha:
    * gravar agora, um arquivo, um link direto ou uma gravação solta.
    */
+  import { tick } from 'svelte';
   import { app, createProject, importReference, projectById, setReference, sortedRecordings, toast } from '../lib/app.svelte';
   import { duration } from '../lib/format';
   import { t } from '../lib/i18n';
@@ -24,6 +25,7 @@
   let busy = $state<string | null>(null);
   let error = $state<string | null>(null);
   let fileInput: HTMLInputElement;
+  let linkInput = $state<HTMLInputElement>();
 
   $effect(() => {
     if (target) {
@@ -121,17 +123,22 @@
     if (f) void importAudio(() => readFile(f), t('analyzing'));
   }
 
-  function onlink(e: SubmitEvent) {
+  async function onlink(e: SubmitEvent) {
     e.preventDefault();
     const url = link;
-    void importAudio(() => fetchLink(url), t('downloading'));
+    await importAudio(() => fetchLink(url), t('downloading'));
+    // Deu errado: o campo volta com o foco, para corrigir sem reabrir o teclado.
+    if (error) {
+      await tick();
+      linkInput?.focus();
+    }
   }
 </script>
 
 <Sheet open={target !== null} label={isNew ? t('newProject') : t('chooseReference')} onclose={close}>
   <h2>{isNew ? t('newProject') : (project?.name ?? t('chooseReference'))}</h2>
   {#if isNew}
-    <input class="field" bind:value={name} maxlength="80" placeholder={t('projectName')} aria-label={t('projectName')} disabled={!!busy} />
+    <input class="field" bind:value={name} maxlength="80" enterkeyhint="done" onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} placeholder={t('projectName')} aria-label={t('projectName')} disabled={!!busy} />
   {/if}
   <p class="hint">{t('referenceHint')}</p>
 
@@ -150,7 +157,7 @@
       </button>
       <form class="ref-link" novalidate onsubmit={onlink}>
         <span class="ref-icon"><Icon name="link" /></span>
-        <input class="field" type="url" inputmode="url" autocomplete="off" bind:value={link} oninput={() => (error = null)} placeholder={t('refLink')} aria-label={t('refLink')} />
+        <input bind:this={linkInput} class="field" type="url" inputmode="url" enterkeyhint="go" autocomplete="off" bind:value={link} oninput={() => (error = null)} placeholder={t('refLink')} aria-label={t('refLink')} />
         {#if link.trim()}<button type="submit" class="br"><span class="t">{t('download').toLowerCase()}</span></button>{/if}
       </form>
     </div>

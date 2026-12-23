@@ -95,6 +95,69 @@ if tap "#btn-record|Record|Gravar"; then
   tap "Back|Voltar" || true; sleep 3; shot 5-biblioteca
 fi
 
+# ------------------------------------------------ teclado de verdade e botão voltar
+# Cada verificação vira PASS/FAIL; o roteiro segue e reprova no fim.
+FAILS=0
+ok() { echo "PASS: $1"; }
+bad() { echo "FAIL: $1"; FAILS=$((FAILS + 1)); }
+
+dump() {
+  timeout 40 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && timeout 20 adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1
+}
+keyboard_open() { adb shell dumpsys input_method | grep -q "mInputShown=true"; }
+# Onde o teclado começa, em pixels da tela.
+keyboard_top() { adb shell dumpsys window | grep -E "type=ime .*frame=" | grep "visible=true" | head -1 | sed -E 's/.*frame=\[[0-9]+,([0-9]+)\].*/\1/'; }
+in_app() { adb shell dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | grep -q "$APP"; }
+on_screen() { dump && find_xy "$1" >/dev/null 2>&1; }
+
+above_keyboard() { # $1 = o que procurar, $2 = nome para o relatório
+  local top y
+  top=$(keyboard_top); dump || { bad "$2: sem leitura da tela"; return; }
+  y=$(find_xy "$1" 2>/dev/null | cut -d' ' -f2) || true
+  if [ -z "$top" ] || [ -z "$y" ]; then bad "$2: não achei (teclado=$top y=$y)"
+  elif [ "$y" -lt "$top" ]; then ok "$2 acima do teclado (y=$y, teclado em $top)"
+  else bad "$2 atrás do teclado (y=$y, teclado em $top)"; fi
+}
+
+fresh() { adb shell am force-stop "$APP"; adb shell am start -W -n "$APP/.MainActivity" >/dev/null; sleep 8; }
+
+fresh
+if tap "New project|Novo projeto"; then
+  sleep 3
+  if tap "Project name|Nome do projeto"; then
+    sleep 3
+    if keyboard_open; then ok "o teclado abriu no nome do projeto"; else bad "o teclado não abriu no nome do projeto"; fi
+    shot 6-teclado-projeto
+    above_keyboard "Project name|Nome do projeto" "campo do nome"
+    above_keyboard "Audio file link|Link de um" "campo do link"
+    adb shell input keyevent 4; sleep 2
+    if keyboard_open; then bad "voltar não fechou o teclado"; else ok "voltar fechou o teclado"; fi
+  else bad "sem o campo do nome do projeto"; fi
+  adb shell input keyevent 4; sleep 3
+  if ! in_app; then bad "voltar na folha saiu do app"
+  elif on_screen "Audio file|Arquivo de áudio"; then bad "voltar não fechou a folha"
+  else ok "voltar fechou a folha e ficou no app"; fi
+  shot 7-folha-fechada
+else bad "sem o botão Novo projeto"; fi
+
+fresh
+if tap "#btn-quick|Tune and record|Afinar e gravar"; then
+  sleep 6; adb shell input keyevent 4; sleep 3
+  if in_app && on_screen "Tune and record|Afinar e gravar"; then ok "voltar no afinador volta à biblioteca"; else bad "voltar no afinador saiu do app"; fi
+fi
+
+fresh
+if tap "0:0"; then
+  sleep 3
+  if tap "rename|renomear"; then
+    sleep 4
+    if keyboard_open; then ok "renomear abre o teclado"; else bad "renomear não abriu o teclado"; fi
+    shot 8-teclado-renomear
+    above_keyboard "Save|Salvar" "botão Salvar"
+  else bad "sem o botão renomear"; fi
+else bad "nenhuma gravação na lista"; fi
+
+echo "teclado e voltar: $FAILS falha(s)" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 adb logcat -d > "$OUT/logcat.txt" || true
 rm -f "$OUT/ui.xml"
 {
@@ -102,3 +165,4 @@ rm -f "$OUT/ui.xml"
   echo "- Imagens no artefato **sonata-android-capturas**: $(cd "$OUT" && echo ./*.png)"
   echo "- O emulador não tem microfone de verdade, então a roda não acende nenhuma nota e a gravação sai em silêncio."
 } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+[ "$FAILS" -eq 0 ]

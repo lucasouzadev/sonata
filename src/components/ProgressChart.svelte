@@ -7,8 +7,9 @@
   const pts = $derived(takes.filter((r) => r.analysis).map((r) => ({ id: r.id, title: r.title, v: r.analysis!.score })));
   let width = $state(300);
   const W = $derived(Math.max(120, width));
-  const H = 110;
-  const pad = 10;
+  const H = 120;
+  // Folga para o alvo de toque (raio 22) caber dentro do gráfico.
+  const pad = 22;
   const x = (i: number) => (pts.length <= 1 ? W / 2 : pad + ((W - 2 * pad) * i) / (pts.length - 1));
   const y = (v: number) => pad + ((H - 2 * pad) * (100 - v)) / 100;
   const line = $derived(pts.map((p, i) => `${x(i)},${y(p.v)}`).join(' '));
@@ -24,13 +25,13 @@
   {#if area}<polygon class="area" points={area} />{/if}
   {#if pts.length > 1}<polyline class="line" points={line} />{/if}
   {#each pts as p, i (p.id)}
+    <circle class="dot" class:best={p.v === best} cx={x(i)} cy={y(p.v)} r={i === pts.length - 1 ? 6 : 4.5} />
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <circle
-      class="dot"
-      class:best={p.v === best}
+      class="hit"
       cx={x(i)}
       cy={y(p.v)}
-      r={i === pts.length - 1 ? 6 : 4.5}
+      r="22"
       role="button"
       tabindex="-1"
       aria-label="{p.title}: {p.v}%"
