@@ -555,13 +555,13 @@ def part_import(p) -> None:
         page.wait_for_timeout(800)
         page.click("#btn-play")
 
-    @step(P, "Link de YouTube é recusado com explicação")
+    @step(P, "Link de página (Instagram) é recusado com explicação")
     def _():
         back(page)
         back(page)
         page.click("#btn-new-project")
         page.wait_for_selector("dialog[open] .ref-row")
-        page.fill("dialog[open] input[type=url]", "https://www.youtube.com/watch?v=abc")
+        page.fill("dialog[open] input[type=url]", "https://www.instagram.com/reel/abc")
         page.locator("dialog[open] button[type=submit]").click()
         page.wait_for_selector("dialog[open] .error-text")
         msg = text(page, "dialog[open] .error-text")
@@ -649,6 +649,53 @@ def part_import(p) -> None:
         page.wait_for_timeout(300)
         page.set_viewport_size({"width": 390, "height": 844})
         check(cols == 2, f"{cols} colunas")
+
+    lesson = {"name": "Aula de violão", "note": "do 0:30 ao 0:45, devagar"}
+
+    def open_lesson() -> None:
+        page.locator(".project-card", has_text=lesson["name"]).locator(".lrow-main").click()
+        page.wait_for_selector("[data-testid=lesson]")
+
+    @step(P, "Link do YouTube abre como aula, sem prometer comparação automática")
+    def _():
+        # O teste não sai para a internet: o player vira uma página em branco.
+        page.route("https://www.youtube-nocookie.com/**", lambda route: route.fulfill(content_type="text/html", body="<p>player</p>"))
+        page.click("#btn-new-project")
+        page.wait_for_selector("dialog[open] .ref-row")
+        page.fill("dialog[open] input.field", lesson["name"])
+        page.fill("dialog[open] input[type=url]", "https://youtu.be/SBNei5zu0gY?si=abc")
+        over = page.eval_on_selector("dialog[open] button[type=submit]", "(b) => b.scrollWidth - b.clientWidth")
+        page.locator("dialog[open] button[type=submit]").click()
+        check(over <= 0, f"o texto do botão passa {over} px do espaço dele")
+        page.wait_for_selector("[data-testid=lesson] iframe")
+        src = page.locator("[data-testid=lesson] iframe").get_attribute("src")
+        box = page.locator("[data-testid=lesson] iframe").bounding_box()
+        body = text(page, "[data-testid=lesson]")
+        snap(page, "26-aula")
+        check(src.startswith("https://www.youtube-nocookie.com/embed/SBNei5zu0gY"), src)
+        check("não compara" in body and page.locator("[data-testid=reference]").count() == 0, body)
+        check(box["width"] > 200 and box["x"] + box["width"] <= page.viewport_size["width"] + 1, f"vídeo: {box}")
+
+    @step(P, "A anotação do trecho fica guardada, mesmo saindo na hora")
+    def _():
+        field = page.locator("[data-testid=lesson] textarea")
+        field.click()
+        page.keyboard.type(lesson["note"])
+        back(page)
+        page.reload()
+        page.wait_for_selector("#btn-new-project")
+        open_lesson()
+        check(page.locator("[data-testid=lesson] textarea").input_value() == lesson["note"], page.locator("[data-testid=lesson] textarea").input_value())
+
+    @step(P, "Gravação ou arquivo do trecho entra na aula sem tirar o vídeo")
+    def _():
+        page.click("#btn-take")
+        with page.expect_file_chooser() as fc:
+            page.locator("dialog[open] .ref-row").nth(1).click()
+        fc.value.set_files(REF_WAV)
+        page.wait_for_selector("[data-testid=reference]", timeout=30000)
+        check(page.locator("[data-testid=lesson] iframe").count() == 1, "o vídeo sumiu")
+        back(page)
 
     @step(P, "Apagar projeto apaga a referência e os takes")
     def _():

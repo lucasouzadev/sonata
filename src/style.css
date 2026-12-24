@@ -1735,6 +1735,15 @@ button:disabled {
   gap: 12px;
 }
 
+/* O campo encolhe; o botão não, senão o "]" cai em cima do texto. */
+.ref-link .field {
+  min-width: 0;
+}
+
+.ref-link .br {
+  flex: none;
+}
+
 .busy {
   display: flex;
   align-items: center;
@@ -1997,4 +2006,37 @@ button:disabled {
   .gx .side-col > .cap {
     margin-top: 0;
   }
+}
+
+/* Aula: o vídeo acompanha a largura sem passar da altura visível (celular deitado). */
+.lesson {
+  display: grid;
+  gap: 10px;
+  max-width: 720px;
+  margin-bottom: 24px;
+}
+
+.lesson .cap,
+.lesson .hint {
+  margin: 0;
+}
+
+.lesson-video {
+  width: min(100%, calc(40dvh * 16 / 9));
+  min-width: 200px;
+  aspect-ratio: 16 / 9;
+  background: #000;
+}
+
+.lesson-video iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.lesson-note {
+  width: 100%;
+  resize: vertical;
+  font-size: 16px;
 }

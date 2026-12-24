@@ -54,6 +54,9 @@ export interface Project {
   /** ISO 8601. */
   createdAt: string;
   referenceId: string | null;
+  /** Aula: vídeo do YouTube tocado no projeto, e a anotação do trecho. */
+  videoId?: string;
+  note?: string;
   /** Índice da cor da capa. */
   color: number;
 }

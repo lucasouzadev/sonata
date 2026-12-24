@@ -249,6 +249,16 @@ export async function renameProject(id: string, name: string): Promise<void> {
 }
 
 /** Apaga o projeto, a referência e os takes. */
+export async function setVideo(id: string, videoId: string): Promise<void> {
+  const p = projectById(id);
+  if (p) await saveProject({ ...p, videoId });
+}
+
+export async function setNote(id: string, note: string): Promise<void> {
+  const p = projectById(id);
+  if (p) await saveProject({ ...p, note });
+}
+
 export async function deleteProject(id: string): Promise<void> {
   const recs = app.recordings.filter((r) => r.projectId === id);
   app.projects = app.projects.filter((p) => p.id !== id);

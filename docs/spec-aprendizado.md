@@ -1,6 +1,6 @@
 # Spec: aprender uma música no Sonata
 
-Decidido com o dono em 22/12/2026. Ainda não implementado.
+Decidido com o dono em 22/12/2026. Implementado: a aula do YouTube (24/12/2026). O resto ainda não.
 
 ## Objetivo
 
