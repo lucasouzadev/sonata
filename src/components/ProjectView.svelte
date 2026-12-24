@@ -14,6 +14,7 @@
   import Actions from './Actions.svelte';
   import GuideChart from './GuideChart.svelte';
   import Icon from './Icon.svelte';
+  import LessonPanel from './LessonPanel.svelte';
   import ProgressChart from './ProgressChart.svelte';
 
   let {
@@ -97,6 +98,10 @@
     <p class="sub">{takes.length === 1 ? t('takesCountOne') : takes.length ? t('takesCount', { n: takes.length }) : t('projectLabel')}</p>
   </header>
 
+  {#if project.videoId}
+    {#key project.id}<LessonPanel {project} />{/key}
+  {/if}
+
   <!-- Ordem de quem estuda: evoluí? qual take? contra o quê? -->
   <div class="project-cols" class:solo={!takes.length}>
     <section class="progress-panel" data-testid="progress">
@@ -104,7 +109,7 @@
         <h2 class="cap">{t('progress')}<span class="v">{t('bestShort', { n: best ?? 0 })}</span></h2>
         <ProgressChart takes={scored} onopen={openTake} />
       {:else}
-        <p class="next">{!ref ? t('noReferenceBody') : emptyRef ? t('noNotesRef') : takes.length ? t('progressOne') : t('progressEmpty')}</p>
+        <p class="next">{!ref ? t(project.videoId ? 'lessonNext' : 'noReferenceBody') : emptyRef ? t('noNotesRef') : takes.length ? t('progressOne') : t('progressEmpty')}</p>
       {/if}
     </section>
 
@@ -149,6 +154,6 @@
       <span class="dot" aria-hidden="true"></span>{t('recordTake')}
     </button>
   {:else}
-    <button id="btn-take" class="cta" onclick={() => (app.referenceSheet = project.id)}>{ref ? t('changeReference') : t('addReference')}</button>
+    <button id="btn-take" class="cta" onclick={() => (app.referenceSheet = project.id)}>{ref ? t('changeReference') : project.videoId ? t('lessonRecord') : t('addReference')}</button>
   {/if}
 </footer>

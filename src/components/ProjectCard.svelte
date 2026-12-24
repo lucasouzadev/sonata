@@ -12,7 +12,7 @@
   const best = $derived(scores.length ? Math.max(...scores) : null);
   const ref = $derived(referenceOf(project));
   const sub = $derived(
-    !ref ? t('noReference') : takes.length === 0 ? t('noTakes') : takes.length === 1 ? t('takesCountOne') : t('takesCount', { n: takes.length }),
+    !ref ? t(project.videoId ? 'lessonTitle' : 'noReference') : takes.length === 0 ? t('noTakes') : takes.length === 1 ? t('takesCountOne') : t('takesCount', { n: takes.length }),
   );
 </script>
 
