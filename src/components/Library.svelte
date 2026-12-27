@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Tela inicial: projetos e gravações em linhas de terminal; vazia, explica o app. */
+  import Art from './Art.svelte';
   import { app, loadLibrary, groupedRecordings, projectMatches, sortedRecordings, totalSize } from '../lib/app.svelte';
   import { t } from '../lib/i18n';
   import { isNative } from '../lib/library';
@@ -97,7 +98,7 @@
     </div>
 
     {#if query && list.length === 0 && projects.length === 0}
-      <section class="empty"><p>{t('noResults', { q: query })}</p></section>
+      <section class="empty"><Art kind="flat" /><p>{t('noResults', { q: query })}</p></section>
     {:else}
       {#if projects.length || !query}
         <h2 class="cap">{t('projectsSection')}</h2>

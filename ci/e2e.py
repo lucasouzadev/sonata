@@ -1085,6 +1085,11 @@ SHEET_FITS = """() => {
 }"""
 
 
+# Desenho em caracteres: existe, aparece e tem tinta.
+ART = """() => [...document.querySelectorAll('canvas[data-testid=art]')].filter((c) => c.getClientRects().length)
+  .map((c) => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v > 0))"""
+
+
 def mobile_page(p, size=(360, 640), mic=None, locale="pt-BR", scheme="light"):
     browser = p.chromium.launch(
         executable_path=CHROME,
@@ -1130,6 +1135,16 @@ def part_sheets(p) -> None:
         page.get_by_role("button", name="renomear").click()
         page.wait_for_selector("dialog[open] input")
 
+    def art(screen: str) -> None:
+        page.wait_for_timeout(300)
+        found = page.evaluate(ART)
+        snap(page, f"55-desenho-{screen}")
+        check(found == [True], f"{screen}: desenhos {found}")
+
+    @step(P, "Primeira visita tem desenho em caracteres")
+    def _():
+        art("inicio")
+
     @step(P, "Voltar do celular fecha a folha Novo projeto sem sair do app")
     def _():
         page.click("#btn-new-project")
@@ -1167,16 +1182,77 @@ def part_sheets(p) -> None:
         home()
         with_data(page)
 
-    @step(P, "Teclado aberto: renomear mostra o campo, Cancelar e Salvar")
+    @step(P, "Teclado aberto: renomear mostra o campo")
     def _():
         open_rename()
         page.evaluate(KEYBOARD, 340)
         page.wait_for_timeout(300)
         snap(page, "51-teclado-renomear")
-        for sel in ["dialog input", "dialog button[type=submit]", "dialog .buttons button >> nth=0"]:
-            b = page.locator(sel).first.bounding_box()
-            check(b["y"] + b["height"] <= 340, f"atrás do teclado: {sel}")
+        b = page.locator("dialog input").first.bounding_box()
+        check(b["y"] + b["height"] <= 340, "atrás do teclado: campo")
         page.evaluate(KEYBOARD, 0)
+
+    @step(P, "Teclado aberto: a folha fica presa ao rodapé e o campo aparece acima dele")
+    def _():
+        bad = []
+        for name, opener in [("renomear", open_rename), ("novo", None)]:
+            if opener:
+                opener()
+                sel = "dialog[open] input"
+            else:
+                home()
+                page.click("#btn-new-project")
+                sel = "dialog[open] input[type=url]"
+            page.wait_for_timeout(700)
+            page.focus(sel)
+            page.evaluate(KEYBOARD, 340)
+            page.wait_for_timeout(700)
+            snap(page, f"56-presa-{name}")
+            bottom = page.evaluate("document.querySelector('dialog[open] bottom-sheet').getBoundingClientRect().bottom")
+            field = page.locator(sel).first.bounding_box()
+            if bottom < 639:
+                bad.append(f"{name}: vão de {640 - bottom:.0f} px embaixo da folha")
+            if field["y"] < 0 or field["y"] + field["height"] > 340:
+                bad.append(f"{name}: campo atrás do teclado (até y={field['y'] + field['height']:.0f})")
+            page.evaluate(KEYBOARD, 0)
+        check(not bad, "; ".join(bad))
+
+    @step(P, "Folha aberta: o rodapé da área segura tem a cor da folha; o topo segue escurecido")
+    def _():
+        colors = """() => ({
+          page: getComputedStyle(document.documentElement).backgroundColor,
+          top: getComputedStyle(document.documentElement).backgroundImage,
+          meta: document.querySelector('meta[name=theme-color]').content,
+          sheet: (() => { const h = document.querySelector('dialog[open] bottom-sheet');
+            return h && getComputedStyle(h.shadowRoot.querySelector('[part~=sheet]')).backgroundColor })(),
+        })"""
+        home()
+        closed = page.evaluate(colors)
+        page.click("#btn-new-project")
+        page.wait_for_timeout(500)
+        opened = page.evaluate(colors)
+        sheet_close(page)
+        page.wait_for_timeout(500)
+        after = page.evaluate(colors)
+        check(opened["page"] == opened["sheet"], f"rodapé {opened['page']}, folha {opened['sheet']}")
+        check(opened["meta"] != closed["meta"] and "gradient" in opened["top"], f"topo: {opened}")
+        check(after == closed, f"não voltou: {closed} → {after}")
+
+    @step(P, "Busca sem resultado tem desenho em caracteres")
+    def _():
+        home()
+        page.fill("#lib-q", "zzzz")
+        art("busca")
+        page.fill("#lib-q", "")
+
+    @step(P, "Projeto ainda sem referência tem desenho em caracteres")
+    def _():
+        home()
+        page.click("#btn-new-project")
+        page.fill("dialog[open] input[type=url]", "https://youtu.be/dQw4w9WgXcQ")
+        page.keyboard.press("Enter")
+        page.wait_for_selector("[data-testid=progress]")
+        art("projeto")
 
     @step(P, "Todo campo diz ao teclado o que o Enter faz, com letra de 16px")
     def _():

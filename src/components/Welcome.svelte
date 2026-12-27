@@ -1,6 +1,7 @@
 <script lang="ts">
   /** Primeira visita: o que o Sonata faz, em três passos, e um exemplo que não pede microfone. */
   import { app } from '../lib/app.svelte';
+  import Art from './Art.svelte';
   import { t } from '../lib/i18n';
 
   let { onexample }: { onexample: () => void } = $props();
@@ -12,6 +13,7 @@
 </script>
 
 <section class="welcome" data-testid="welcome">
+  <Art kind="wave" />
   <h2>{t('welcomeTitle')}</h2>
   <ol>
     {#each steps as [name, body], i (name)}
