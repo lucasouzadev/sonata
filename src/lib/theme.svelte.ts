@@ -86,9 +86,13 @@ export function initTheme(): void {
  */
 let sheets = 0;
 
+/** Folhas abertas que encostam no rodapé: é a cor delas que vai para a área segura de baixo. */
+let footed = 0;
+
 /** Uma sheet abriu (true) ou fechou (false). Popovers do desktop não escurecem a tela. */
-export function sheetOpened(open: boolean): void {
+export function sheetOpened(open: boolean, bottom = true): void {
   sheets = Math.max(0, sheets + (open ? 1 : -1));
+  if (bottom) footed = Math.max(0, footed + (open ? 1 : -1));
   syncChrome();
 }
 
@@ -119,6 +123,7 @@ export function syncChrome(): void {
   if (typeof document === 'undefined') return;
   const color = chromeColor();
   document.documentElement.style.setProperty('--page', color);
+  document.documentElement.style.setProperty('--foot', footed ? hex(rgb(palette.scr)) : color);
   let metas = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]');
   if (metas.length !== 1) {
     metas.forEach((m) => m.remove());

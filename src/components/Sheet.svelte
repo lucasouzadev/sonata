@@ -28,11 +28,11 @@
     else if (dlg && !open && dlg.open) dlg.close();
     if (open !== shown) {
       shown = open;
-      sheetOpened(open);
+      sheetOpened(open, !wide);
     }
   });
   $effect(() => () => {
-    if (shown) sheetOpened(false);
+    if (shown) sheetOpened(false, !wide);
   });
 </script>
 

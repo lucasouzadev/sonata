@@ -52,8 +52,8 @@
     } else if (!open && dlg.open) dlg.close();
   });
 
-  // Teclado abre e o conteúdo não cabe: a folha ficaria rolada até o fim, com o título
-  // atrás do puxador. Volta ao começo e só então mostra o campo em foco.
+  // Teclado aberto: a folha continua presa ao rodapé e o teclado passa por cima. Ela só
+  // cresce o bastante para o campo em foco aparecer; o que vem abaixo pode ficar coberto.
   $effect(() => {
     const vv = window.visualViewport;
     if (!open || !vv) return;
@@ -63,17 +63,28 @@
       later = setTimeout(() => {
         const field = document.activeElement;
         const host = dlg.querySelector('bottom-sheet');
-        const body = dlg.querySelector('.sheet-body');
-        if (!(field instanceof HTMLInputElement) || !host || !body || !dlg.contains(field)) return;
+        const body = dlg.querySelector<HTMLElement>('.sheet-body');
+        if (!host || !body) return;
+        if (!(field instanceof HTMLInputElement) || !dlg.contains(field)) return;
+        const kb = parseFloat(document.documentElement.style.getPropertyValue('--kb')) || 0;
+        const lift = parseFloat(body.style.getPropertyValue('--lift')) || 0;
+        const below = body.getBoundingClientRect().bottom - field.getBoundingClientRect().bottom - lift;
+        body.style.setProperty('--lift', `${kb ? Math.max(0, Math.ceil(kb + 12 - below)) : 0}px`);
+        // Se o conteúdo não cabe, a folha rola: o título não pode ficar atrás do puxador.
         const hidden = host.getBoundingClientRect().top + HANDLE - body.getBoundingClientRect().top;
         if (hidden > 0) host.scrollTop -= hidden;
         field.scrollIntoView({ block: 'nearest' });
+        // A folha já na altura máxima rola o resto: o fim visível é o topo do teclado.
+        const over = field.getBoundingClientRect().bottom - (window.innerHeight - kb - 12);
+        if (kb && over > 0) host.scrollTop += over;
       }, 150);
     };
     vv.addEventListener('resize', reveal);
+    dlg.addEventListener('focusin', reveal);
     return () => {
       clearTimeout(later);
       vv.removeEventListener('resize', reveal);
+      dlg.removeEventListener('focusin', reveal);
     };
   });
 </script>

@@ -3,6 +3,7 @@
    * Um projeto: a referência (com a prévia das notas), a linha de progresso entre os
    * takes e a lista de takes. A barra de baixo grava um take novo.
    */
+  import Art from './Art.svelte';
   import { onDestroy } from 'svelte';
 
   import { segmentNotes, tuningOffset, type Note } from '../lib/analysis';
@@ -109,6 +110,7 @@
         <h2 class="cap">{t('progress')}<span class="v">{t('bestShort', { n: best ?? 0 })}</span></h2>
         <ProgressChart takes={scored} onopen={openTake} />
       {:else}
+        {#if !takes.length}<Art kind="ring" />{/if}
         <p class="next">{!ref ? t(project.videoId ? 'lessonNext' : 'noReferenceBody') : emptyRef ? t('noNotesRef') : takes.length ? t('progressOne') : t('progressEmpty')}</p>
       {/if}
     </section>
