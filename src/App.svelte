@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RenamePanel from './components/RenamePanel.svelte';
   import { untrack } from 'svelte';
   import { unlockWebAudio } from 'sonata-audio';
 
@@ -265,25 +266,17 @@
 </div>
 </div>
 
-<Sheet open={app.renaming !== null} label={t('rename')} onclose={() => (app.renaming = null)}>
-  <h2>{t('rename')}</h2>
-  <form
-    class="stack"
-    onsubmit={(e) => {
-      e.preventDefault();
-      const id = app.renaming;
-      app.renaming = null;
-      if (id) void renameRecording(id, renameValue);
-    }}
-  >
-    <!-- svelte-ignore a11y_autofocus -->
-    <input class="field" bind:value={renameValue} maxlength="80" autofocus enterkeyhint="done" aria-label={t('rename')} />
-    <div class="buttons">
-      <button type="button" class="pill cancel" onclick={() => (app.renaming = null)}>{t('cancel')}</button>
-      <button type="submit" class="pill primary">{t('save')}</button>
-    </div>
-  </form>
-</Sheet>
+<RenamePanel
+  open={app.renaming !== null}
+  label={t('rename')}
+  value={renameValue}
+  onclose={() => (app.renaming = null)}
+  onsave={(name) => {
+    const id = app.renaming;
+    app.renaming = null;
+    if (id) void renameRecording(id, name);
+  }}
+/>
 
 <Sheet open={app.deleting !== null} label={t('delete')} onclose={() => (app.deleting = null)}>
   <h2>{t('deleteTitle', { title: deletingRec?.title ?? '' })}</h2>
@@ -303,25 +296,17 @@
 
 <ReferenceSheet onrecord={recordReference} />
 
-<Sheet open={renamingProject !== null} label={t('projectName')} onclose={() => (renamingProject = null)}>
-  <h2>{t('projectName')}</h2>
-  <form
-    class="stack"
-    onsubmit={(e) => {
-      e.preventDefault();
-      const id = renamingProject;
-      renamingProject = null;
-      if (id) void renameProject(id, projectName);
-    }}
-  >
-    <!-- svelte-ignore a11y_autofocus -->
-    <input class="field" bind:value={projectName} maxlength="80" autofocus enterkeyhint="done" aria-label={t('projectName')} />
-    <div class="buttons">
-      <button type="button" class="pill cancel" onclick={() => (renamingProject = null)}>{t('cancel')}</button>
-      <button type="submit" class="pill primary">{t('save')}</button>
-    </div>
-  </form>
-</Sheet>
+<RenamePanel
+  open={renamingProject !== null}
+  label={t('projectName')}
+  value={projectName}
+  onclose={() => (renamingProject = null)}
+  onsave={(name) => {
+    const id = renamingProject;
+    renamingProject = null;
+    if (id) void renameProject(id, name);
+  }}
+/>
 
 <Sheet open={deletingProject !== null} label={t('deleteProject')} onclose={() => (deletingProject = null)}>
   <h2>{t('deleteProjectTitle', { name: deletingProj?.name ?? '' })}</h2>

@@ -1182,20 +1182,54 @@ def part_sheets(p) -> None:
         home()
         with_data(page)
 
-    @step(P, "Teclado aberto: renomear mostra o campo")
+    @step(P, "Renomear é um painel de tela cheia: voltar e salvar no topo, campo acima do teclado")
     def _():
-        open_rename()
-        page.evaluate(KEYBOARD, 340)
-        page.wait_for_timeout(300)
-        snap(page, "51-teclado-renomear")
-        b = page.locator("dialog input").first.bounding_box()
-        check(b["y"] + b["height"] <= 340, "atrás do teclado: campo")
-        page.evaluate(KEYBOARD, 0)
+        bad = []
+        def open_project() -> None:
+            home()
+            page.locator("[data-testid=project-grid] .lrow-main").first.click()
+            page.locator("[data-testid=actions] button").first.click()
+        for name, opener, new in [("gravacao", open_rename, "Meu Si"), ("projeto", open_project, "Meu Projeto")]:
+            if name == "projeto":
+                home()
+                page.click("#btn-new-project")
+                page.fill("dialog[open] input[type=url]", "https://youtu.be/dQw4w9WgXcQ")
+                page.keyboard.press("Enter")
+                page.wait_for_selector("[data-testid=progress]")
+            opener()
+            page.wait_for_timeout(500)
+            page.evaluate(KEYBOARD, 340)
+            page.wait_for_timeout(500)
+            snap(page, f"57-painel-{name}")
+            if page.locator("dialog[open] bottom-sheet").count():
+                bad.append(f"{name}: ainda é folha")
+                page.evaluate(KEYBOARD, 0)
+                continue
+            d = page.locator("dialog[open]").bounding_box()
+            if d["y"] > 0 or d["height"] < 640 or d["width"] < 360:
+                bad.append(f"{name}: não ocupa a tela ({d})")
+            if page.evaluate("document.activeElement.tagName") != "INPUT":
+                bad.append(f"{name}: campo sem foco")
+            for label, sel, limit in [("campo", "dialog[open] input", 200), ("salvar", "dialog[open] button[type=submit]", 80), ("voltar", "dialog[open] [data-testid=panel-back]", 80)]:
+                box = page.locator(sel).bounding_box()
+                if box["y"] < 0 or box["y"] + box["height"] > limit:
+                    bad.append(f"{name}: {label} até y={box['y'] + box['height']:.0f}")
+            page.evaluate(KEYBOARD, 0)
+            page.click("dialog[open] [data-testid=panel-back]")
+            if open_count(page):
+                bad.append(f"{name}: voltar não fechou")
+            opener()
+            page.fill("dialog[open] input", new)
+            page.click("dialog[open] button[type=submit]")
+            if open_count(page):
+                bad.append(f"{name}: salvar não fechou")
+            page.wait_for_selector(f"h1:has-text('{new}')", timeout=5000)
+        check(not bad, "; ".join(bad))
 
     @step(P, "Teclado aberto: a folha fica presa ao rodapé e o campo aparece acima dele")
     def _():
         bad = []
-        for name, opener in [("renomear", open_rename), ("novo", None)]:
+        for name, opener in [("novo", None)]:
             if opener:
                 opener()
                 sel = "dialog[open] input"
